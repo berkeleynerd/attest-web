@@ -1,5 +1,6 @@
 import { verify } from "../verify-core/index";
 import { captureResponse } from "./capture";
+import { Refetches } from "./refetch";
 import { presentation, Results } from "./results";
 import type { PageVerification } from "./results";
 import { DeliveredPages } from "./navigation";
@@ -8,6 +9,7 @@ import type { ResponsePolicy } from "./response-policy";
 
 const expectedFingerprint = "C6174EFE4839EBCFE724670FAE2EC3CBB111EB87";
 const results = new Results();
+const refetches = new Refetches();
 const exactCapture = typeof browser !== "undefined" && typeof browser.webRequest?.filterResponseData === "function";
 const action = chrome.action ?? chrome.browserAction;
 
@@ -17,6 +19,7 @@ function badge(tabId: number, page: PageVerification): void {
   void action.setBadgeText({tabId, text: view.label === "AUTHENTIC" ? "✓" : view.label === "UNKNOWN" ? "?" : "!"});
 }
 function begin(tabId: number, url: string): object {
+  refetches.cancel(tabId);
   const token = results.begin(tabId, url);
   badge(tabId, {url, byteSource: "unavailable", result: {verdict: "UNKNOWN"}});
   return token;
@@ -86,7 +89,7 @@ chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
   if (exactCapture) return; // Firefox attribution follows webNavigation, not stale tab metadata.
   const url = tab.url;
   if (!url || !/^https?:/.test(url)) {
-    if (change.url || change.status === "loading") { delivered.remove(tabId); begin(tabId, url ?? "about:blank"); }
+    if (change.url || change.status) { delivered.remove(tabId); begin(tabId, url ?? "about:blank"); }
     return;
   }
   if (change.status === "loading" || change.url) begin(tabId, url);
@@ -94,9 +97,7 @@ chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
   const token = begin(tabId, url);
   void (async () => {
     try {
-      const response = await fetch(url, {cache: "no-store", redirect: "error"});
-      if (!response.ok) throw new Error("Re-fetch did not return a successful response.");
-      const bytes = new Uint8Array(await response.arrayBuffer());
+      const bytes = await refetches.read(tabId, url);
       const result = await verify(bytes, {expectedFingerprint});
       finish(tabId, token, {url, byteSource: "refetch", result});
     } catch {
@@ -105,6 +106,7 @@ chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
   })();
 });
 chrome.tabs.onRemoved.addListener((tabId) => {
+  refetches.cancel(tabId);
   delivered.remove(tabId);
   for (const [id, response] of responses) if (response.tabId === tabId) responses.delete(id);
 });

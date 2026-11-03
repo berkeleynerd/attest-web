@@ -39,6 +39,9 @@ the displayed document, so successful verification is yellow, labeled
 **RE-FETCH VERIFIED**, with an explicit explanation that the displayed page has
 not been authenticated. The popup reads the background result and makes no
 independent fetch. Navigation tokens discard stale asynchronous results.
+Re-fetches stream at most 16 MiB of decoded bytes and time out after 30 seconds.
+Navigating or closing a tab cancels its pending request. Size/timeout/transport
+failures produce UNKNOWN, and cannot turn a partial response into a verdict.
 
 | Color | Display | Meaning |
 |---|---|---|

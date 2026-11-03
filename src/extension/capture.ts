@@ -1,3 +1,5 @@
+import { RESPONSE_BYTE_LIMIT } from "./limits";
+
 export interface ResponseFilter {
   ondata: ((event: {data: ArrayBuffer}) => void) | null;
   onstop: (() => void) | null;
@@ -9,7 +11,7 @@ export interface ResponseFilter {
 
 // Firefox supplies the decoded response stream. Pass it through unchanged and
 // authenticate only after EOF. Oversized/interrupted streams never get a verdict.
-export function captureResponse(filter: ResponseFilter, completed: (bytes?: Uint8Array) => void, limit = 16 * 1024 * 1024): void {
+export function captureResponse(filter: ResponseFilter, completed: (bytes?: Uint8Array) => void, limit = RESPONSE_BYTE_LIMIT): void {
   let chunks: Uint8Array[] = [];
   let length = 0;
   let failed = false;
