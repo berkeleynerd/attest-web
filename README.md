@@ -9,6 +9,15 @@ signature against the expected signing fingerprint. A manifest, canonical URL,
 allowed-origin list, and resource inventory are optional metadata; none is
 required to authenticate authorship of the signed bytes.
 
+## Operator policy before 1.0
+
+The goal is for one operator to sign a document and verify its exact bytes
+offline. A valid signature and a match to an independently trusted signer
+are separate results. Defer freshness, post-quantum cryptography and protocol
+versioning. Existing format markers do not imply a compatibility commitment.
+Only the operator can explicitly authorize a 1.0 release. Passing tests or
+completing the milestone does not authorize one.
+
 ## Delivered bytes and re-fetches
 
 Firefox captures and passes through the actual top-level response with
