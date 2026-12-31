@@ -6,7 +6,7 @@ body {
   font: 1rem/1.5 system-ui, sans-serif;
 }
 header { color: white; background: #142f38 }
-.bar, main { width: min(94%, 64rem); margin: auto }
+.bar, main { width: min(93%, 77rem); margin: auto }
 .bar, .toolbar, .actions { display: flex; align-items: center; gap: .8rem }
 .bar { padding: 1rem 0; font-weight: 650 }
 .bar span { margin-left: auto; font-weight: 400; color: #b8dcd7; font-size: .875rem }
@@ -30,6 +30,34 @@ button:hover { background: #e0ebe9 }
 .choose:hover { background: #07453f }
 .choose:focus-within, button:focus-visible { outline: 3px solid #408979; outline-offset: 3px }
 input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer }
+.workspace { display: flex; align-items: flex-start; gap: clamp(1rem, 3vw, 2.5rem) }
+.reader { flex: 1; min-width: 0 }
+#shelf { flex: 0 0 clamp(15rem, 23vw, 19rem); min-width: 0 }
+#list-title { display: flex; align-items: center; gap: .6rem; font-size: 1rem; margin: .25rem 0 .65rem }
+#count { font-size: .8rem; color: #365954; padding: .1rem .5rem; background: #dce9e6; border-radius: 1rem }
+#shelf p { font-size: .825rem; margin-top: .8rem }
+#list { margin: 0; padding: 0; list-style: none; max-height: 60vh; overflow-y: auto }
+#list li { display: flex; align-items: center; margin: .25rem 0; gap: .1rem }
+#list button:focus-visible { outline-offset: -3px }
+.open {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  align-items: baseline;
+  gap: .75rem;
+  padding: .75rem;
+  text-align: start;
+  color: #274248;
+  font-weight: 500;
+  font-size: .95rem;
+}
+.open bdi { overflow-wrap: anywhere }
+.open span { font: .8rem ui-monospace, monospace; color: #566f73 }
+.open[aria-current] { color: white; background: #183f49 }
+.open[aria-current] span { color: #b8dcd7 }
+.open[aria-current]:focus-visible { outline-color: #85dfc9 }
+.remove { color: #486366; padding: .5rem; width: 2.5rem; font: 1.3rem/1.2 system-ui, sans-serif }
+.remove:hover { color: #923717; background: #f6e4df }
 #status {
   --accent: #61757e;
   background: white;
@@ -42,7 +70,8 @@ input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cur
 #status[data-state="failed"] { --accent: #a43232 }
 #status[data-state="blocked"] { --accent: #915107 }
 #status h2 { color: var(--accent) }
-#name { font-size: .9rem; overflow-wrap: anywhere }
+#current { font-size: .9rem; margin-bottom: .25rem; overflow-wrap: anywhere }
+#position { color: #4c6065 }
 dl {
   margin: 1rem 0 0;
   padding-top: .75rem;
@@ -51,7 +80,7 @@ dl {
 }
 dl div:not([hidden]) { display: flex; align-items: baseline; flex-wrap: wrap; gap: .25rem }
 dt { width: 7rem; color: #4c6065 }
-dd { font-family: ui-monospace, monospace; overflow-wrap: anywhere }
+dd { font-family: ui-monospace, monospace; overflow-wrap: anywhere; text-wrap: balance }
 iframe {
   display: block;
   margin: 1.25rem 0;
@@ -59,4 +88,15 @@ iframe {
   height: max(60vh, 24rem);
   border: 1px solid #d6dfde;
   background: white;
+}
+@media (max-width: 51rem) {
+  .workspace { display: block }
+  .toolbar { margin: 1.25rem 0 }
+  #shelf { margin-bottom: 1rem }
+  #list { max-height: 24vh }
+  #shelf p { margin-top: .35rem }
+  .actions { gap: .25rem }
+  .actions > * { padding: .7rem 1rem }
+  #status { padding: 1rem }
+  dl div + div { margin-top: .3rem }
 }
