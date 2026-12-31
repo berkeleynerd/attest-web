@@ -1,0 +1,62 @@
+* { box-sizing: border-box }
+body {
+  margin: 0;
+  background: #f2f5f4;
+  color: #172f37;
+  font: 1rem/1.5 system-ui, sans-serif;
+}
+header { color: white; background: #142f38 }
+.bar, main { width: min(94%, 64rem); margin: auto }
+.bar, .toolbar, .actions { display: flex; align-items: center; gap: .8rem }
+.bar { padding: 1rem 0; font-weight: 650 }
+.bar span { margin-left: auto; font-weight: 400; color: #b8dcd7; font-size: .875rem }
+.toolbar { justify-content: space-between; flex-wrap: wrap; margin: 2rem 0 1.5rem }
+h1, h2, p, dd { margin: 0 }
+h1 { font: 500 clamp(2rem, 5vw, 2.75rem)/1.25 Georgia, serif; letter-spacing: -.03em }
+h2 { font-size: 1.2rem }
+p { color: #4c6065; margin-top: .25rem }
+button, .choose {
+  color: #075e56;
+  background: transparent;
+  font: inherit;
+  font-weight: 600;
+  padding: .75rem 1.25rem;
+  border: none;
+  border-radius: .5rem;
+  cursor: pointer;
+}
+button:hover { background: #e0ebe9 }
+.choose { position: relative; overflow: hidden; background: #075e56; color: white }
+.choose:hover { background: #07453f }
+.choose:focus-within, button:focus-visible { outline: 3px solid #408979; outline-offset: 3px }
+input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer }
+#status {
+  --accent: #61757e;
+  background: white;
+  padding: 1.25rem clamp(1rem, 3vw, 2rem);
+  border: 1px solid #d6dfde;
+  border-inline-start: 5px solid var(--accent);
+  border-radius: .5rem;
+}
+#status[data-state="verified"] { --accent: #076655 }
+#status[data-state="failed"] { --accent: #a43232 }
+#status[data-state="blocked"] { --accent: #915107 }
+#status h2 { color: var(--accent) }
+#name { font-size: .9rem; overflow-wrap: anywhere }
+dl {
+  margin: 1rem 0 0;
+  padding-top: .75rem;
+  border-top: 1px solid #e4ebe9;
+  font-size: .875rem;
+}
+dl div:not([hidden]) { display: flex; align-items: baseline; flex-wrap: wrap; gap: .25rem }
+dt { width: 7rem; color: #4c6065 }
+dd { font-family: ui-monospace, monospace; overflow-wrap: anywhere }
+iframe {
+  display: block;
+  margin: 1.25rem 0;
+  width: 100%;
+  height: max(60vh, 24rem);
+  border: 1px solid #d6dfde;
+  background: white;
+}

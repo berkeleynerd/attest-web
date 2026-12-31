@@ -1,0 +1,53 @@
+name: Reader checks
+
+on: [push, pull_request]
+
+permissions:
+  contents: read
+
+jobs:
+  reader:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          path: attest-web
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: berkeleynerd/attest
+          path: attest
+          persist-credentials: false
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: berkeleynerd/smol
+          path: smol
+          persist-credentials: false
+      - uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 # v6
+        with:
+          go-version: '1.26.x'
+          cache-dependency-path: smol/go.sum
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+      - name: Build both extensions and test navigation and local files
+        working-directory: attest-web
+        run: |
+          npm ci --ignore-scripts
+          npm run typecheck
+          npm run build
+          npm test
+      - name: Check the same signed smol page with attest and attest-web
+        working-directory: attest
+        run: ../attest-web/node_modules/.bin/tsx --test test/signed-page.test.ts
+      - name: Check delivered responses and the offline reader in Firefox
+        working-directory: attest-web
+        env:
+          SMOL_SOURCE_DIR: ${{ github.workspace }}/smol
+        run: |
+          export FIREFOX_BIN="$(command -v firefox)"
+          export GECKODRIVER_BIN="$(command -v geckodriver)"
+          firefox --version
+          geckodriver --version
+          python3 test/scripts/firefox-smoke.py

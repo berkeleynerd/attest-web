@@ -5,8 +5,14 @@ import path from "node:path";
 const chromeManifest = JSON.parse(fs.readFileSync("src/extension/manifest.json", "utf8"));
 for (const [outDir, firefox] of [["dist", false], ["dist-firefox", true]]) {
   fs.rmSync(outDir, {recursive: true, force: true});
-  fs.mkdirSync(path.join(outDir, "popup"), {recursive: true});
-  for (const file of ["popup.html", "popup.css"]) fs.copyFileSync(`src/extension/popup/${file}`, path.join(outDir, "popup", file));
+  const pages = ["popup", "viewer"];
+  for (const page of pages) {
+    fs.mkdirSync(path.join(outDir, page), {recursive: true});
+    for (const ext of ["html", "css"]) {
+      const file = `${page}/${page}.${ext}`;
+      fs.copyFileSync(path.join("src/extension", file), path.join(outDir, file));
+    }
+  }
   const manifest = firefox ? {
     ...chromeManifest,
     manifest_version: 2,
@@ -17,9 +23,9 @@ for (const [outDir, firefox] of [["dist", false], ["dist-firefox", true]]) {
   } : chromeManifest;
   if (firefox) { delete manifest.action; delete manifest.host_permissions; }
   fs.writeFileSync(path.join(outDir, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n");
-  for (const [entry, output] of [["popup/popup.ts", "popup/popup.js"], ["background.ts", "background.js"]]) {
-    await esbuild.build({entryPoints: [`src/extension/${entry}`], bundle: true,
-      outfile: path.join(outDir, output), format: "iife", target: ["es2022"]});
+  for (const entry of ["background", ...pages.map(page => `${page}/${page}`)]) {
+    await esbuild.build({entryPoints: [`src/extension/${entry}.ts`], bundle: true,
+      outfile: path.join(outDir, `${entry}.js`), format: "iife", target: ["es2022"]});
   }
 }
 console.log("Built Chrome: dist/; Firefox: dist-firefox/");

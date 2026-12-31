@@ -61,7 +61,7 @@ def main():
         sources = work / "src"
         shutil.copytree(ROOT / "src", sources)
         background = sources / "extension/background.ts"
-        background_text = re.sub(r'const expectedFingerprint = "[A-F0-9]+";', f'const expectedFingerprint = "{fingerprint}";', background.read_text())
+        background_text = background.read_text()
         trace = """
 const testEvents: unknown[] = [];
 for (const name of ['navigate','capture','commit','end','complete','navigationError','unavailable','remove']) {
@@ -76,9 +76,18 @@ for (const [name, extra] of [['onBeforeRequest', []], ['onHeadersReceived', ['re
 }
 """
         background.write_text(background_text.replace('const delivered = new DeliveredPages(results, badge);', 'const delivered = new DeliveredPages(results, badge);' + trace))
-        (sources / "verify-core/trust.ts").write_text("export const TRUSTED_KEYS: Record<string,string> = " + json.dumps({fingerprint: point[2:]}) + ";\n")
-        build = "const e=require(process.argv[1]); e.buildSync({entryPoints:[process.argv[2]],outfile:process.argv[3],bundle:true,format:'iife',target:'es2022'});"
-        run(["node", "-e", build, ROOT / "node_modules/esbuild", background, extension / "background.js"])
+        (sources / "verify-core/trust.ts").write_text(
+            f'export const EXPECTED_FINGERPRINT = "{fingerprint}";\n'
+            f'export const TRUSTED_KEYS: Record<string,string> = {json.dumps({fingerprint: point[2:]})};\n'
+        )
+        build = """
+const [modules, entry, outfile] = process.argv.slice(1);
+require(modules + "/esbuild").buildSync({entryPoints: [entry], outfile, nodePaths: [modules],
+                                        bundle: true, format: "iife", target: "es2022"});
+"""
+        for entry in ("background", "viewer/viewer"):
+            run(["node", "-e", build, ROOT / "node_modules",
+                 sources / f"extension/{entry}.ts", extension / f"{entry}.js"])
         addon = work / "addon.zip"
         with zipfile.ZipFile(addon, "w") as archive:
             for path in extension.rglob("*"):
@@ -287,9 +296,95 @@ for (const [name, extra] of [['onBeforeRequest', []], ['onHeadersReceived', ['re
             assert result and "page" in result, result
             assert result["page"]["result"]["verdict"] != "AUTHENTIC" and result["badge"] != "✓", result
             print("/attachment UNKNOWN (displayed page not replaced by the signed download)", flush=True)
+
+            def element_id(selector):
+                element = api("POST", prefix + "/element", {"using": "css selector", "value": selector})
+                return element["element-6066-11e4-a52e-4f735466cecf"]
+
+            def evaluate(script):
+                return api("POST", prefix + "/execute/sync", {"script": script, "args": []})
+
+            # Open the reader via the actual popup link, then use the file input.
+            api("POST", prefix + f"/element/{element_id('a.reader')}/click", {})
+            for _ in range(100):
+                readers = set(api("GET", prefix + "/window/handles")) - {probe_handle, page_handle}
+                if readers: break
+                time.sleep(0.05)
+            assert len(readers) == 1, readers
+            api("POST", prefix + "/window", {"handle": readers.pop()})
+            for _ in range(100):
+                if evaluate("return !!document.querySelector('#file');"): break
+                time.sleep(0.05)
+
+            def check_reader(expected, path=None, sample=False):
+                if path:
+                    api("POST", prefix + f"/element/{element_id('#file')}/value", {"text": str(path)})
+                else:
+                    api("POST", prefix + f"/element/{element_id('#clear')}/click", {})
+                for _ in range(100):
+                    state = evaluate("return document.querySelector('#status').dataset.state;")
+                    if state == expected: break
+                    time.sleep(0.05)
+                assert state == expected, (path, expected, state)
+                signer = evaluate("return document.querySelector('#signer').textContent;")
+                if state in ("verified", "blocked"):
+                    assert fingerprint in "".join(signer.split()).upper(), signer
+                else:
+                    assert not signer, signer
+                if state == "verified":
+                    frame = evaluate("""
+                        const frame = document.querySelector('iframe#document');
+                        if (frame?.getAttribute('sandbox') !== '' || frame.srcdoc.includes('ATTEST EVIDENCE')) return null;
+                        return frame;
+                    """)
+                    assert frame, "expected a sandboxed document without its evidence trailer"
+                    api("POST", prefix + "/frame", {"id": frame})
+                    for _ in range(100):
+                        text = evaluate("return document.body?.innerText.trim();")
+                        if text: break
+                        time.sleep(0.05)
+                    if sample:
+                        assert text.startswith("Article 2") and "Sample Section" in text, text
+                        assert not evaluate("return !!document.querySelector('a[href],input,label');")
+                        assert evaluate("return document.querySelectorAll('.note sup').length;") == 3
+                    else:
+                        assert text == "Signed page Café 日本語", text
+                    api("POST", prefix + "/frame/parent", {})
+                else:
+                    assert not evaluate("return !!document.querySelector('iframe');"), state
+                print("reader", path.name if path else "clear", state, flush=True)
+
+            def sign_local(name, body):
+                path = work / name
+                input_file.write_text(f'<!DOCTYPE html><html><head><meta charset="utf-8"></head><body>{body}</body></html>', encoding="utf-8")
+                run([tool, "sign", "-k", fingerprint, "-o", path, input_file])
+                return path
+
+            paragraph = "<p>Signed page Café 日本語</p>"
+            local = signed_file
+            renamed = work / "local.attest.html"
+            shutil.copyfile(local, renamed)
+            invalid = work / "invalid.html"
+            invalid.write_bytes(local.read_bytes().replace(b"Signed page", b"Forged page", 1))
+            blocked = sign_local("blocked.html", paragraph + f'<img src="{origin}/reader-image">')
+            check_reader("verified", local)
+            check_reader("failed", invalid)
+            check_reader("verified", renamed)
+            check_reader("blocked", blocked)
+            check_reader("verified", local)
+            if os.environ.get("SMOL_SOURCE_DIR"):
+                smol = Path(os.environ["SMOL_SOURCE_DIR"]).resolve()
+                site = work / "sample"
+                shutil.copytree(smol / "testdata/sites/sample", site)
+                run(["go", "build", "-o", work / "smol", "."], cwd=smol)
+                run([work / "smol", "build", "--attest", tool, "--sign-key", fingerprint, site])
+                check_reader("verified", site / "public/article-2.html", sample=True)
+            check_reader("idle")
+            assert counts["/reader-image"] == 0, "the local reader fetched an external image"
+
             report = os.environ.get("ATTEST_SMOKE_REPORT")
             if report: Path(report).write_text(json.dumps(observations, indent=2) + "\n")
-            print("Live Firefox response capture and header-policy checks passed.", flush=True)
+            print("Live Firefox response capture, header-policy and local reader checks passed.", flush=True)
         except Exception:
             driver_log.flush()
             print((work / "geckodriver.log").read_text(errors="replace")[-6000:])

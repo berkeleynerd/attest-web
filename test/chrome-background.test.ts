@@ -40,6 +40,9 @@ test("Chrome cancels obsolete reads and cannot attribute errors or partial bytes
     return page!;
   };
   const url = "https://example.org/page";
+  onUpdated.fire(1, {status: "complete"}, {url: "chrome-extension://test/viewer/viewer.html"});
+  await settle();
+  assert.equal(requests.length, 0, "the offline reader must not trigger a re-fetch");
   for (const change of [{status: "loading"}, {url}, {status: "complete"}]) {
     onUpdated.fire(1, {status: "complete"}, {url});
     await settle();
