@@ -10,7 +10,22 @@ body {
   display: flex;
   flex-direction: column;
   gap: 12px;
+  overflow-wrap: anywhere;
 }
+
+.reader {
+  display: block;
+  margin-top: 16px;
+  padding: 10px;
+  border-radius: 6px;
+  background: #075e56;
+  color: white;
+  font-weight: 600;
+  text-align: center;
+  text-decoration: none;
+}
+
+.reader:hover { background: #07453f; }
 
 .verdict {
   font-size: 1.5em;

@@ -1,4 +1,5 @@
 import { verify } from "../verify-core/index";
+import { EXPECTED_FINGERPRINT as expectedFingerprint } from "../verify-core/trust";
 import { captureResponse } from "./capture";
 import { Refetches } from "./refetch";
 import { presentation, Results } from "./results";
@@ -7,7 +8,6 @@ import { DeliveredPages } from "./navigation";
 import { checkResponseDisplay, checkResponseHeaders } from "./response-policy";
 import type { ResponsePolicy } from "./response-policy";
 
-const expectedFingerprint = "C6174EFE4839EBCFE724670FAE2EC3CBB111EB87";
 const results = new Results();
 const refetches = new Refetches();
 const exactCapture = typeof browser !== "undefined" && typeof browser.webRequest?.filterResponseData === "function";

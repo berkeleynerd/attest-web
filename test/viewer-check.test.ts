@@ -1,0 +1,88 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { test } from "node:test";
+import { RESPONSE_BYTE_LIMIT } from "../src/extension/limits";
+import { checkFile } from "../src/extension/viewer/check";
+
+const signed = readFileSync(join(__dirname, "fixtures", "index.html"));
+const fingerprint = "FC0EE6372FB7C8DBA86B649F68150860153B19EC";
+const knownKeys = { [fingerprint]: "999866a772d618387041e54df5330baa49ab1d1c9c569331fdab16a72c08b896" };
+const pinned = { knownKeys, expectedFingerprint: fingerprint };
+
+test("reads the local file once and returns exactly the signed prefix for the pinned key", async (t) => {
+  const fetch = t.mock.method(globalThis, "fetch", () => assert.fail("unexpected network request"));
+  const file = new File([signed], "example.AtTeSt.HTML");
+  const read = t.mock.method(file, "arrayBuffer");
+  const result = await checkFile(file, pinned);
+  assert.equal(read.mock.callCount(), 1);
+  assert.equal(fetch.mock.callCount(), 0);
+  assert.equal(result.verdict, "AUTHENTIC");
+  assert.equal(result.signerFingerprint, fingerprint);
+  const end = signed.indexOf("\n<!--ATTEST EVIDENCE V1\n");
+  assert.ok(end > 0);
+  assert.deepEqual(result.payload, Uint8Array.from(signed.subarray(0, end)));
+});
+
+test("a verified key without a pin identifies the signer but releases no payload", async () => {
+  const result = await checkFile(new File([signed], "page.html"), { knownKeys });
+  assert.equal(result.verdict, "CRYPTO-VALID");
+  assert.equal(result.signerFingerprint, fingerprint);
+  assert.ok(!("payload" in result));
+});
+
+test("a verified but unexpected signer is identified without displaying the document", async () => {
+  const file = new File([signed], "page.html");
+  for (const expectedFingerprint of ["0".repeat(40), fingerprint.slice(-16)]) {
+    const result = await checkFile(file, { knownKeys, expectedFingerprint });
+    assert.equal(result.verdict, "INVALID");
+    assert.equal(result.signerFingerprint, fingerprint);
+    assert.match(result.reason, /signature is valid/i);
+    assert.ok(!("payload" in result));
+  }
+});
+
+test("missing key, altered bytes and trailing bytes expose no signer or payload", async () => {
+  const file = new File([signed], "page.html");
+  const changed = new File(["!", signed.subarray(1)], "page.html");
+  const trailing = new File([signed, "\n"], "page.html");
+  for (const [input, options, verdict] of [
+    [file, { ...pinned, knownKeys: {} }, "UNKNOWN"],
+    [changed, pinned, "INVALID"],
+    [trailing, pinned, "UNKNOWN"],
+    [new File(["<p>Unsigned</p>"], "page.html"), pinned, "UNKNOWN"],
+  ] as const) {
+    const result = await checkFile(input, options);
+    assert.equal(result.verdict, verdict);
+    assert.ok(result.reason);
+    assert.ok(!("signerFingerprint" in result));
+    assert.ok(!("payload" in result));
+  }
+});
+
+test("rejects unsupported names, empty and oversized files before reading", async (t) => {
+  const arrayBuffer = t.mock.fn(async () => new ArrayBuffer(0));
+  for (const [name, size] of [
+    ["page.html.txt", 10], ["page.html", 0], ["page.html", RESPONSE_BYTE_LIMIT + 1],
+  ] as const) {
+    const result = await checkFile({ name, size, arrayBuffer }, pinned);
+    assert.equal(result.verdict, "UNKNOWN");
+    assert.ok(result.reason);
+  }
+  assert.equal(arrayBuffer.mock.callCount(), 0);
+});
+
+test("read failures and size changes fail closed, including at the allowed limit", async (t) => {
+  const name = "page.html";
+  const unreadable = t.mock.fn(async () => { throw new Error("read failed"); });
+  const failed = await checkFile({ name, size: RESPONSE_BYTE_LIMIT, arrayBuffer: unreadable }, pinned);
+  assert.equal(unreadable.mock.callCount(), 1);
+  assert.equal(failed.verdict, "UNKNOWN");
+  assert.ok(failed.reason);
+  for (const size of [signed.length - 1, signed.length + 1]) {
+    const arrayBuffer = async () => Uint8Array.from(signed).buffer;
+    const result = await checkFile({ name, size, arrayBuffer }, pinned);
+    assert.equal(result.verdict, "UNKNOWN");
+    assert.ok(!("payload" in result));
+  }
+});

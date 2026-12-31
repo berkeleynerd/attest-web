@@ -18,7 +18,36 @@ versioning. Existing format markers do not imply a compatibility commitment.
 Only the operator can explicitly authorize a 1.0 release. Passing tests or
 completing the milestone does not authorize one.
 
+## Open a local file
+
+After loading either extension, open its toolbar popup and select **Open a
+signed file**. In the offline reader, choose a signed `.html` or `.attest.html`
+file up to 16 MiB, including the evidence trailer. Use **Clear** to discard
+the current view. Opening a file directly in a browser tab bypasses the reader.
+
+The reader reads the file once. It verifies the signature locally and requires
+the expected signing key listed under **Trust**. The extension shows the
+expected key and any verified signing key above the document. An unknown key,
+a failed signature check or a valid signature from a different key leaves the
+document hidden. A matching signature can still result in **Display blocked**.
+
+Only the verified byte range before the evidence trailer goes to the display
+check. The bundled HTML parser (`parse5`) works on UTF-8 text without loading
+resources. The reader keeps text, headings, lists, tables and embedded base64
+PNG, JPEG, GIF, WebP and AVIF images. It removes author styles, metadata and
+link destinations, and expands `smol`'s numbered checkbox notes inline.
+Scripts, event handlers, forms, frames, SVG, external images, external style
+sheets and other unsupported markup block display.
+
+The extension gives the filtered content its own styles and displays it in a
+sandboxed frame with a restrictive content security policy. It never opens the
+file again or fetches a URL to display it. The signature covers the original
+bytes. The reading view can differ visually from the author's page.
+
 ## Delivered bytes and re-fetches
+
+Ordinary web navigation works independently of the reader. Neither browser
+waits for this verification before displaying a web page.
 
 Firefox captures and passes through the actual top-level response with
 `webRequest.filterResponseData`. It authenticates only a complete captured
@@ -89,8 +118,10 @@ text nodes rather than interpreting metadata as HTML.
 
 The library reports body-byte cryptography independently of HTTP metadata. It
 cannot apply the extension's display-header checks without a delivered response.
-Malformed or unsupported signatures return UNKNOWN; cryptographically invalid
-signatures or a verified unexpected signer return INVALID. The GPG-backed CLI
+Malformed or unsupported signatures return UNKNOWN. Cryptographically invalid
+signatures and verified unexpected signers both return INVALID. Only a verified
+unexpected signer sets `signerMismatch`, so the reader can distinguish those
+outcomes without displaying an unverified key. The GPG-backed CLI
 supports more key/signature profiles and evaluates key status, so its labels can
 differ without a browser acceptance of unsigned bytes.
 
@@ -108,6 +139,7 @@ npm run build
 Builds are written to `dist/` (Chrome MV3) and `dist-firefox/` (Firefox MV2).
 Load `dist/` unpacked in `chrome://extensions`, or load
 `dist-firefox/manifest.json` temporarily in Firefox's `about:debugging`.
+The local reader needs no additional browser permissions.
 Firefox requests `webRequest`, `webRequestBlocking`, `webNavigation`, and host
 access to capture responses and associate them with navigation. Chrome uses
 host access for its separate re-fetch.
@@ -116,14 +148,22 @@ Tests cover signed fixtures, malformed packets/trailers, short MPIs, resource
 capture failures, verdict presentation, and navigation races. The differential
 test creates a disposable GPG key and compares fresh signatures and adversarial
 edits against `attest verify`. It requires Go, GPG, and a peer attest checkout
-(`ATTEST_SOURCE_DIR` can specify it); otherwise that integration test is skipped.
+(`ATTEST_SOURCE_DIR` can specify it). Otherwise that integration test is skipped.
+
+With sibling checkouts of `attest` and `smol`, run the shared signing check
+from the `attest-web` directory. CI runs this in addition to the Node tests
+for the Chrome re-fetch, Firefox response capture and local reader.
+
+```sh
+(cd ../attest && ../attest-web/node_modules/.bin/tsx --test test/signed-page.test.ts)
+```
 
 A live Firefox acceptance test uses Python's standard library, a Firefox binary,
 and geckodriver 0.36 or newer. It creates a temporary browser profile, keyring,
 and extension copy with an injected test key, leaving production trust intact:
 
 ```sh
-FIREFOX_BIN=/path/to/firefox GECKODRIVER_BIN=/path/to/geckodriver \
+SMOL_SOURCE_DIR=../smol FIREFOX_BIN=/path/to/firefox GECKODRIVER_BIN=/path/to/geckodriver \
   python3 test/scripts/firefox-smoke.py
 ```
 
@@ -132,5 +172,9 @@ changes between requests, redirects, same-URL reloads, and unsigned appended
 content. It also serves identical signed bytes under stylesheet Link, Refresh,
 permissive/restrictive CSP, language/disposition, and MIME/charset headers; it
 checks actual badge colors, visible injected/suppressed CSS content, and header
-attribution across reloads/redirects. `ATTEST_SMOKE_REPORT` optionally saves JSON
-observations. This repository does not deploy or install the extension automatically.
+attribution across reloads/redirects. It opens the reader through the popup,
+checks both filenames, an altered document, a signed external image with zero
+requests, and clearing the view. With `SMOL_SOURCE_DIR` set, it also signs and
+opens the sample article with its numbered notes. `ATTEST_SMOKE_REPORT`
+optionally saves JSON observations. This repository does not deploy or
+install the extension automatically.

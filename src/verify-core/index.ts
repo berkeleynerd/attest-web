@@ -94,6 +94,7 @@ export async function verify(bytes: Uint8Array, options?: VerifyOptions): Promis
       // This verified key is not the expected signer.
       return {
         verdict: "INVALID",
+        signerMismatch: true,
         evidence,
         signerFingerprint: signerFingerprintHex,
         payloadLength: payload.length,
