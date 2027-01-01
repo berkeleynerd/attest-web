@@ -355,6 +355,25 @@ require(modules + "/esbuild").buildSync({entryPoints: [entry], outfile, nodePath
                 reader.click("#clear")
                 check_reader("idle")
 
+                markup = "".join(
+                    "<pre>" + "\n" * count + content + "</pre>"
+                    for count in range(4) for content in ("plain", "<code>\nnested</code>")
+                )
+                preformatted = sign_local("preformatted.html", markup)
+
+                def check_preformatted(_text):
+                    expected, actual = reader.evaluate(f"""
+                        const source = new DOMParser().parseFromString({json.dumps(markup)}, "text/html");
+                        const blocks = doc => Array.from(doc.querySelectorAll("pre"), pre => pre.textContent);
+                        return [blocks(source), blocks(document)];
+                    """)
+                    assert actual == expected, (expected, actual)
+
+                reader.choose(preformatted)
+                reader.check("verified", fingerprint, preformatted, inspect_preview=check_preformatted)
+                reader.click("#clear")
+                check_reader("idle")
+
                 if os.environ.get("SMOL_SOURCE_DIR"):
                     smol = Path(os.environ["SMOL_SOURCE_DIR"]).resolve()
                     site = work / "sample"

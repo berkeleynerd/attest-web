@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
+import { parse, serialize } from "parse5";
 import { readingView } from "../src/extension/viewer/policy";
 import { parseTrailer } from "../src/verify-core/trailer";
 
@@ -46,6 +47,16 @@ test("keeps text and embedded raster images while removing navigation and author
   assert.match(html, /&lt;em&gt;A &amp; B&lt;\/em&gt;/);
   assert.ok(html.includes(png));
   assert.doesNotMatch(html, /author metadata|author note|example\.org|tomato|<link\b|\s(?:style|id|class|href)=/i);
+});
+
+test("preformatted line breaks survive the preview's second HTML parse", () => {
+  for (const count of [0, 1, 2, 3]) {
+    const lines = "\n".repeat(count);
+    const sample = `<pre>${lines}text</pre><pre><code>${lines}nested</code></pre>`;
+    const rendered = serialize(parse(preview(encoder.encode(sample))));
+    const expected = `<pre>${lines.slice(1)}text</pre><pre><code>${lines}nested</code></pre>`;
+    assert.ok(rendered.includes(expected), `${count} leading line feeds`);
+  }
 });
 
 test("ordered lists keep native labels, start, direction and explicit item values", () => {

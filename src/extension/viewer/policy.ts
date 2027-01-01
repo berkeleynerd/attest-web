@@ -125,6 +125,12 @@ function restrict(parent: Tree.ParentNode): void {
         (name === "type" && ["1", "a", "A", "i", "I"].includes(value)))) ||
       (tagName === "li" && name === "value"));
     restrict(node);
+    // The frame's HTML parser consumes one LF immediately after <pre>.
+    // Restore that LF only when the filtered text starts with one.
+    if (tagName === "pre") {
+      const first = node.childNodes[0];
+      if (first && "value" in first && first.value.startsWith("\n")) first.value = "\n" + first.value;
+    }
     return true;
   });
 }
