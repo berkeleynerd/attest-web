@@ -63,7 +63,12 @@ test("fresh GPG signatures agree between attest and the browser verifier", async
     const evidence = structuredClone(parsed.evidence); evidence.signed_prefix.sha256 = "0".repeat(64);
     await compare(pack(payload, evidence, false), false);
   });
-  await t.test("wrong expected signer cannot authenticate", async () => assert.notEqual((await verify(original, {...options, expectedFingerprint: "0".repeat(40)})).verdict, "AUTHENTIC"));
+  await t.test("a valid signature with a different expected signer identifies the actual signer", async () => {
+    const result = await verify(original, {...options, expectedFingerprint: "0".repeat(40)});
+    assert.equal(result.verdict, "INVALID");
+    assert.equal(result.signerMismatch, true);
+    assert.equal(result.signerFingerprint, fingerprint);
+  });
   await t.test("GPG text-mode signatures never authenticate byte-exact pages", async () => {
     const signature = join(dir, "textmode.asc");
     command("gpg", ["--batch", "--yes", "--textmode", "--armor", "--detach-sign", "--local-user", fingerprint, "--output", signature, input]);

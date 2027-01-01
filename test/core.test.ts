@@ -4,6 +4,8 @@ import * as fs from "node:fs";
 import * as path from "node:path";
 import { webcrypto } from "node:crypto";
 import { verify as verifyCore } from "../src/verify-core/index";
+import { dearmor, parseSignaturePacket } from "../src/verify-core/openpgp";
+import { parseTrailer } from "../src/verify-core/trailer";
 import type { VerifyOptions } from "../src/verify-core/index";
 const TEST_KEYS = {FC0EE6372FB7C8DBA86B649F68150860153B19EC: "999866a772d618387041e54df5330baa49ab1d1c9c569331fdab16a72c08b896"};
 const verify = (bytes: Uint8Array, options?: VerifyOptions) => verifyCore(bytes, {knownKeys: TEST_KEYS, ...options});
@@ -193,21 +195,13 @@ describe("verify-core", () => {
     });
   });
 
-  test("footgun vector (< 32 bytes MPIs)", async () => {
-    const footgunPath = path.join(FIXTURES_DIR, "footgun.html");
-    if (fs.existsSync(footgunPath)) {
-      const bytes = fs.readFileSync(footgunPath);
-      // The throwaway key has fingerprint FC0EE6372FB7C8DBA86B649F68150860153B19EC
-      // Provide it to options
-      const options: VerifyOptions = {
-        knownKeys: {
-          "FC0EE6372FB7C8DBA86B649F68150860153B19EC": "999866a772d618387041e54df5330baa49ab1d1c9c569331fdab16a72c08b896"
-        }
-      };
-      const res = await verify(bytes, options);
-      assert.strictEqual(res.verdict, "CRYPTO-VALID"); // Because it's known but not pinned
-    } else {
-      assert.fail("footgun.html not found! Generate it first.");
-    }
+  test("footgun.html verifies with a signature MPI shorter than 32 bytes", async () => {
+    const bytes = fs.readFileSync(path.join(FIXTURES_DIR, "footgun.html"));
+    const { evidence } = parseTrailer(bytes);
+    assert.strictEqual(evidence.signatures.length, 1);
+    const { R, S } = parseSignaturePacket(dearmor(evidence.signatures[0]!.armor));
+    assert.ok(R.length < 32 || S.length < 32, "footgun.html must exercise a short signature MPI");
+    const res = await verify(bytes);
+    assert.strictEqual(res.verdict, "CRYPTO-VALID");
   });
 });
