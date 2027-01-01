@@ -20,6 +20,12 @@ completing the milestone does not authorize one.
 
 ## Read local files offline
 
+Use an up-to-date desktop browser. The extension requires Firefox 129.0 or
+Chrome 137.0.7151.119 at minimum for native Ed25519 verification. Both
+minimums were tested with signed pages on macOS using Firefox and Chrome
+for Testing. These requirements apply to the reader. They do not change
+the signed document format.
+
 After loading either extension, open its toolbar popup and select **Open
 signed files**. In the offline reader, use **Choose files** for one or more
 signed `.html` or `.attest.html` files. The limit is 16 MiB per file,
@@ -194,6 +200,10 @@ for the Chrome re-fetch, Firefox response capture and local reader.
 ```
 
 ### Live Firefox and Chrome checks
+
+The live checks inspect each built manifest before running the browser.
+When changing a minimum, run the corresponding check with that exact browser
+version and a compatible driver as well as with a current browser.
 
 After `npm run build`, set the executable paths for Firefox with geckodriver
 0.36 or newer and Chrome for Testing with its matching ChromeDriver. The scripts

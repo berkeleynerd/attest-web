@@ -126,6 +126,16 @@ def check_firefox(api, prefix, page_handle, probe_handle, origin, counts, mode,
 
 
 def run_smoke(browser):
+    # Check the built artifact before creating the disposable test copy.
+    dist = ROOT / ("dist-firefox" if browser == "firefox" else "dist")
+    manifest = json.loads((dist / "manifest.json").read_text(encoding="utf-8"))
+    if browser == "firefox":
+        assert manifest["browser_specific_settings"]["gecko"]["strict_min_version"] == "129.0"
+        assert "minimum_chrome_version" not in manifest
+    else:
+        assert manifest["minimum_chrome_version"] == "137.0.7151.119"
+        assert "browser_specific_settings" not in manifest
+
     source = os.environ.get("ATTEST_SOURCE_DIR")
     if not source:
         source = next(str(path) for path in [ROOT.parent / "attest", ROOT.parent / "web-ring/attest"] if (path / "gpg.go").exists())
@@ -154,7 +164,7 @@ def run_smoke(browser):
         altered = signed.replace(b"Signed page", b"Forged page", 1)
 
         extension = work / "extension"
-        shutil.copytree(ROOT / ("dist-firefox" if browser == "firefox" else "dist"), extension)
+        shutil.copytree(dist, extension)
         sources = work / "src"
         shutil.copytree(ROOT / "src", sources)
         if browser == "firefox":

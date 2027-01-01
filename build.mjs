@@ -19,9 +19,13 @@ for (const [outDir, firefox] of [["dist", false], ["dist-firefox", true]]) {
     background: {scripts: ["background.js"], persistent: true},
     browser_action: chromeManifest.action,
     permissions: [...chromeManifest.permissions, "webRequest", "webRequestBlocking", "webNavigation", "<all_urls>"],
-    browser_specific_settings: {gecko: {id: "attest-web@idril.is", strict_min_version: "128.0"}},
+    browser_specific_settings: {gecko: {id: "attest-web@idril.is", strict_min_version: "129.0"}},
   } : chromeManifest;
-  if (firefox) { delete manifest.action; delete manifest.host_permissions; }
+  if (firefox) {
+    delete manifest.action;
+    delete manifest.host_permissions;
+    delete manifest.minimum_chrome_version;
+  }
   fs.writeFileSync(path.join(outDir, "manifest.json"), JSON.stringify(manifest, null, 2) + "\n");
   for (const entry of ["background", ...pages.map(page => `${page}/${page}`)]) {
     await esbuild.build({entryPoints: [`src/extension/${entry}.ts`], bundle: true,
