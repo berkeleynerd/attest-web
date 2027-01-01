@@ -189,7 +189,8 @@ SMOL_SOURCE_DIR=../smol python3 test/scripts/firefox-smoke.py
 SMOL_SOURCE_DIR=../smol python3 test/scripts/chrome-smoke.py
 ```
 
-CI runs both suites with Go, GPG and the sibling checkouts. Each suite creates a
+CI runs Firefox on Ubuntu and Chrome for Testing on macOS, with Go, GPG
+and the sibling checkouts. Each suite creates a
 disposable keyring, adds its public key only to a temporary extension copy and
 serves test pages on loopback. Both check badges for HTML, XHTML, gzip, response
 headers, redirects, reloads, history and downloads. When the server delivers
