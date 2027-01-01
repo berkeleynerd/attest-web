@@ -117,11 +117,12 @@ function restrict(parent: Tree.ParentNode): void {
     if (tagName === "img" && (!raster.test(attr("src") ?? "") || attr("srcset") !== undefined)) {
       throw new Error("Unsupported image");
     }
-    node.attrs = attrs.filter(({ name }) =>
+    node.attrs = attrs.filter(({ name, value }) =>
       name === "lang" || name === "dir" ||
       (tagName === "img" && (name === "src" || name === "alt")) ||
       ((tagName === "td" || tagName === "th") && (name === "colspan" || name === "rowspan")) ||
-      (tagName === "ol" && (name === "start" || name === "reversed")) ||
+      (tagName === "ol" && (name === "start" || name === "reversed" ||
+        (name === "type" && ["1", "a", "A", "i", "I"].includes(value)))) ||
       (tagName === "li" && name === "value"));
     restrict(node);
     return true;

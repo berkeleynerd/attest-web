@@ -48,6 +48,15 @@ test("keeps text and embedded raster images while removing navigation and author
   assert.doesNotMatch(html, /author metadata|author note|example\.org|tomato|<link\b|\s(?:style|id|class|href)=/i);
 });
 
+test("ordered lists keep native labels, start, direction and explicit item values", () => {
+  for (const type of ["1", "a", "A", "i", "I", "", " a", "decimal", "ii"]) {
+    const html = `<ol type="${type}" start="7" reversed class="custom"><li value="4" type="a">Item</li></ol>`;
+    const label = ["1", "a", "A", "i", "I"].includes(type) ? ` type="${type}"` : "";
+    assert.ok(preview(encoder.encode(html)).includes(
+      `<ol${label} start="7" reversed=""><li value="4">Item</li></ol>`), type);
+  }
+});
+
 test("smol notes keep their text and numbering without checkbox controls", () => {
   const html = preview(encoder.encode(`<html lang="ar" dir="rtl"><body>
     <ol start="3" reversed><li value="2">ملاحظة<span><input type="checkbox" id="cb1" />

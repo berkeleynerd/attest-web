@@ -336,6 +336,25 @@ require(modules + "/esbuild").buildSync({entryPoints: [entry], outfile, nodePath
                 reader.click("#clear")
                 check_reader("idle")
 
+                numbered = sign_local("numbered.html", """
+                    <ol type="a" start="2"><li>Second</li><li value="5">Fifth</li></ol>
+                    <ol type="I" start="4" reversed="reversed"><li>Fourth</li><li value="2">Second</li></ol>
+                """)
+
+                def check_numbering(_text):
+                    numbering = reader.evaluate("""
+                        return Array.from(document.querySelectorAll("ol"), list => [
+                            getComputedStyle(list.firstElementChild).listStyleType,
+                            list.start, list.reversed, list.lastElementChild.value
+                        ]);
+                    """)
+                    assert numbering == [["lower-alpha", 2, False, 5], ["upper-roman", 4, True, 2]], numbering
+
+                reader.choose(numbered)
+                reader.check("verified", fingerprint, numbered, inspect_preview=check_numbering)
+                reader.click("#clear")
+                check_reader("idle")
+
                 if os.environ.get("SMOL_SOURCE_DIR"):
                     smol = Path(os.environ["SMOL_SOURCE_DIR"]).resolve()
                     site = work / "sample"
