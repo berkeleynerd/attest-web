@@ -41,7 +41,8 @@ async function readResponse(response: Response, signal: AbortSignal, limit: numb
 // reading finishes; aborting here releases network/stream work while it is live.
 export class Refetches {
   private pending = new Map<number, AbortController>();
-  constructor(private fetcher: typeof fetch = fetch,
+  // The native Chrome worker fetch requires its WorkerGlobalScope receiver.
+  constructor(private fetcher: typeof fetch = globalThis.fetch.bind(globalThis),
               private limit = RESPONSE_BYTE_LIMIT,
               private timeoutMs = REFETCH_TIMEOUT_MS) {}
 

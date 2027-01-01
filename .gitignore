@@ -18,3 +18,6 @@ key-gen.txt
 test_pubkey.hex
 test.html
 test.attest.html
+
+# Python browser checks
+__pycache__/

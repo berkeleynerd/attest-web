@@ -4,6 +4,14 @@ import { Refetches } from "../src/extension/refetch";
 
 const url = "https://example.org/page";
 
+test("the default re-fetch invokes native fetch with the worker as receiver", async t => {
+  t.mock.method(globalThis, "fetch", async function (this: unknown) {
+    assert.equal(this, globalThis);
+    return new Response("page");
+  });
+  assert.deepEqual(await new Refetches().read(1, url), new TextEncoder().encode("page"));
+});
+
 test("re-fetch preserves chunked bytes exactly, including at the size limit", async (t) => {
   t.mock.timers.enable({apis: ["setTimeout"]});
   let signal: AbortSignal | undefined;

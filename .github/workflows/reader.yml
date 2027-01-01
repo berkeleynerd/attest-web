@@ -7,7 +7,16 @@ permissions:
 
 jobs:
   reader:
-    runs-on: ubuntu-latest
+    name: ${{ matrix.check }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - check: reader
+            os: ubuntu-latest
+          - check: Chrome reader
+            os: macos-26
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
@@ -42,6 +51,7 @@ jobs:
         working-directory: attest
         run: ../attest-web/node_modules/.bin/tsx --test test/signed-page.test.ts
       - name: Check delivered responses and the offline reader in Firefox
+        if: runner.os == 'Linux'
         working-directory: attest-web
         env:
           SMOL_SOURCE_DIR: ${{ github.workspace }}/smol
@@ -51,3 +61,14 @@ jobs:
           firefox --version
           geckodriver --version
           python3 test/scripts/firefox-smoke.py
+      - name: Check independent re-fetches and the offline reader in Chrome
+        if: runner.os == 'macOS'
+        working-directory: attest-web
+        env:
+          SMOL_SOURCE_DIR: ${{ github.workspace }}/smol
+          CHROME_BIN: /Applications/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing
+        run: |
+          export CHROMEDRIVER_BIN="$(command -v chromedriver)"
+          "$CHROME_BIN" --version
+          "$CHROMEDRIVER_BIN" --version
+          python3 test/scripts/chrome-smoke.py
