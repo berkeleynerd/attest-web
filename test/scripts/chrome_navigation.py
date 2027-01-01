@@ -1,0 +1,123 @@
+"""Live MV3 navigation checks against the shared loopback fixture."""
+
+import time
+
+
+def check_chrome(api, prefix, page_handle, probe_handle, origin, counts, mode,
+                 header_cases, content_types, altered, observations, fingerprint):
+    def post(endpoint, body=None):
+        return api("POST", prefix + endpoint, body or {})
+
+    def focus(handle):
+        post("/window", {"handle": handle})
+
+    # The popup probe can query the installed extension's actual worker and badge.
+    # Wait for a final result even for UNKNOWN, which is also the pending verdict.
+    probe = """
+        const [url, done] = arguments;
+        (async () => {
+            const tab = (await chrome.tabs.query({})).find(t => t.url === url);
+            if (!tab || tab.pendingUrl || tab.status !== "complete") return null;
+            const tabId = tab.id;
+            const page = await chrome.runtime.sendMessage({type: "get-verification", tabId, url});
+            const badge = await chrome.action.getBadgeText({tabId});
+            const color = await chrome.action.getBadgeBackgroundColor({tabId});
+            return {page, badge, color};
+        })().then(done, e => done({error: String(e)}));
+    """
+
+    def result_for(path, verdict, minimum_requests):
+        focus(probe_handle)
+        badge, color = {
+            "AUTHENTIC": ("!", [255, 235, 59]),
+            "INVALID": ("!", [244, 67, 54]),
+            "UNKNOWN": ("?", [158, 158, 158]),
+        }[verdict]
+        for _ in range(100):
+            result = post("/execute/async", {"script": probe, "args": [origin + path]})
+            if result:
+                assert "error" not in result, result
+                assert result["badge"] != "✓" and result["color"][:3] != [76, 175, 80], result
+                page = result["page"]
+                if (counts[path] >= minimum_requests and page["byteSource"] == "refetch"
+                        and page["result"]["verdict"] == verdict and result["badge"] == badge
+                        and result["color"][:3] == color):
+                    assert page["url"] == origin + path and "responsePolicy" not in page, page
+                    if verdict == "AUTHENTIC":
+                        assert page["result"]["signerFingerprint"] == fingerprint, page
+                    observations.append({"path": path, **result})
+                    print(path, verdict, "refetch", badge, color, flush=True)
+                    return
+            time.sleep(0.05)
+        raise AssertionError((path, verdict, counts[path], minimum_requests, result))
+
+    def visit(path, verdict="AUTHENTIC", target=None, refresh=False):
+        target = target or path
+        before = counts[target]
+        focus(page_handle)
+        if refresh:
+            post("/refresh")
+        else:
+            post("/url", {"url": origin + path})
+        if path in ("/alternate", "/header-csp-permissive", "/header-csp-restrictive"):
+            display = post("/execute/sync", {"script": """
+                const p = document.querySelector("p");
+                return {text: p.textContent, before: getComputedStyle(p, "::before").content};
+            """, "args": []})
+            if path == "/alternate":
+                assert display["text"].startswith("Forged page"), display
+            elif path == "/header-csp-permissive":
+                assert "A & B < C" in display["before"], display
+            else:
+                assert display["before"] == "none", display
+        result_for(target, verdict, before + 2)
+
+    for path in ("/signed", "/gzip", "/xml", *header_cases, *content_types):
+        if path != "/header-refresh":
+            visit(path)
+
+    # The displayed response is altered, while the re-fetch gets valid bytes.
+    # Even with a matching fingerprint, Chrome must show a yellow warning.
+    visit("/alternate")
+    assert counts["/alternate"] == 2, counts
+    visit("/appended", "UNKNOWN")
+    visit("/plain", "UNKNOWN")
+    visit("/reload")
+    mode["headers"] = header_cases["/header-link"]
+    visit("/reload", refresh=True)
+    mode["headers"] = []
+    mode["reload"] = altered
+    visit("/reload", "INVALID", refresh=True)
+    visit("/redirect", target="/signed")
+    visit("/redirect-unsupported", target="/signed")
+    visit("/redirect-to-unsupported", target="/header-link")
+
+    # A restored document may use the back/forward cache. Require a fresh
+    # extension request even if the browser does not request the page again.
+    visit("/signed")
+    visit("/plain", "UNKNOWN")
+    before = counts["/signed"]
+    focus(page_handle)
+    post("/back")
+    result_for("/signed", "AUTHENTIC", before + 1)
+
+    before = counts["/plain"]
+    visit("/header-refresh")
+    focus(page_handle)
+    for _ in range(120):
+        if counts["/plain"] > before:
+            break
+        time.sleep(0.05)
+    result_for("/plain", "UNKNOWN", before + 2)
+
+    # A download must not turn the unsigned page left in the tab into a
+    # verified document. The browser profile sends downloads to the test dir.
+    focus(page_handle)
+    post("/execute/sync", {"script": "location.href = arguments[0];", "args": [origin + "/attachment"]})
+    for _ in range(100):
+        if counts["/attachment"]:
+            break
+        time.sleep(0.05)
+    assert counts["/attachment"], "download request did not start"
+    result_for("/plain", "UNKNOWN", before + 2)
+    assert counts["/attachment"] == 1, "the extension re-fetched a download"

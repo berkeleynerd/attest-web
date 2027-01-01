@@ -51,3 +51,20 @@ jobs:
           firefox --version
           geckodriver --version
           python3 test/scripts/firefox-smoke.py
+      - name: Install matching Chrome for Testing and ChromeDriver
+        working-directory: ${{ runner.temp }}
+        run: |
+          base=https://storage.googleapis.com/chrome-for-testing-public/159.0.8154.112/linux64
+          curl -fsSL --retry 3 -O "$base/chrome-linux64.zip"
+          curl -fsSL --retry 3 -O "$base/chromedriver-linux64.zip"
+          echo "6b10f4a9d82f26bff4c2ad4884f3ff955245de7cd8c9ec0745eee485fdd2f4eb  chrome-linux64.zip" | sha256sum -c -
+          echo "98c73c3882ea75f7783d6e746ce5e9d03e81132a28c40394e68a52859acd9fa2  chromedriver-linux64.zip" | sha256sum -c -
+          unzip -q chrome-linux64.zip
+          unzip -q chromedriver-linux64.zip
+      - name: Check independent re-fetches and the offline reader in Chrome
+        working-directory: attest-web
+        env:
+          SMOL_SOURCE_DIR: ${{ github.workspace }}/smol
+          CHROME_BIN: ${{ runner.temp }}/chrome-linux64/chrome
+          CHROMEDRIVER_BIN: ${{ runner.temp }}/chromedriver-linux64/chromedriver
+        run: python3 test/scripts/chrome-smoke.py

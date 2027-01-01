@@ -174,25 +174,58 @@ for the Chrome re-fetch, Firefox response capture and local reader.
 (cd ../attest && ../attest-web/node_modules/.bin/tsx --test test/signed-page.test.ts)
 ```
 
-A live Firefox acceptance test uses Python's standard library, a Firefox binary,
-and geckodriver 0.36 or newer. It creates a temporary browser profile, keyring,
-and extension copy with an injected test key, leaving production trust intact:
+### Live Firefox and Chrome checks
+
+After `npm run build`, set the executable paths for Firefox with geckodriver
+0.36 or newer and Chrome for Testing with its matching ChromeDriver. The scripts
+use Python 3's standard library and WebDriver. Each browser runs headless in a
+temporary profile. No Playwright installation or changes to your usual browser
+profile are needed.
 
 ```sh
-SMOL_SOURCE_DIR=../smol FIREFOX_BIN=/path/to/firefox GECKODRIVER_BIN=/path/to/geckodriver \
-  python3 test/scripts/firefox-smoke.py
+export FIREFOX_BIN=/path/to/firefox GECKODRIVER_BIN=/path/to/geckodriver
+export CHROME_BIN=/path/to/chrome CHROMEDRIVER_BIN=/path/to/chromedriver
+SMOL_SOURCE_DIR=../smol python3 test/scripts/firefox-smoke.py
+SMOL_SOURCE_DIR=../smol python3 test/scripts/chrome-smoke.py
 ```
 
-It exercises delivered HTML and XHTML, streamed/gzip responses, a response that
-changes between requests, redirects, same-URL reloads, and unsigned appended
-content. It also serves identical signed bytes under stylesheet Link, Refresh,
-permissive/restrictive CSP, language/disposition, and MIME/charset headers; it
-checks actual badge colors, visible injected/suppressed CSS content, and header
-attribution across reloads/redirects. It opens the reader through the popup,
-adds files individually and together, and switches between verified, altered
-and display-blocked pages. It checks tab isolation, removal, clearing and zero requests
-for a signed external image. With `SMOL_SOURCE_DIR` set, it opens all four
-signed sample pages from one selection, checks Article 2's numbered notes,
-revisits Article 3 and verifies that reload clears the list. `ATTEST_SMOKE_REPORT`
-optionally saves JSON observations. This repository does not deploy or
-install the extension automatically.
+CI runs both suites with Go, GPG and the sibling checkouts. Each suite creates a
+disposable keyring, adds its public key only to a temporary extension copy and
+serves test pages on loopback. Both check badges for HTML, XHTML, gzip, response
+headers, redirects, reloads, history and downloads. When the server delivers
+altered bytes first and signed bytes on the next request, Firefox must reject
+the delivered page. Chrome must show yellow for the verified re-fetch.
+Set `ATTEST_SMOKE_REPORT` to a different JSON path per run to save navigation
+observations.
+
+Both suites open the reader through the popup, select files individually and
+together, and switch between verified, altered and display-blocked pages. They
+check tab isolation, removal, clearing and zero requests for an external image.
+With `SMOL_SOURCE_DIR` set, both open all four signed sample pages, check Article
+2's numbered notes, revisit Article 3 and verify that reload clears the list.
+
+### Check your own signed pages locally
+
+Use the same four browser paths and the ordinary `dist/` and `dist-firefox/`
+builds. Independently confirm the full fingerprint of the key or subkey that
+signed the files. It must match the [configured signer](#trust). Supply a
+public OpenPGP export and at least two signed HTML files. Keep these inputs
+outside the repository and leave the private key on the signing machine.
+
+```sh
+python3 test/scripts/offline-acceptance.py \
+  --fingerprint FULL_SIGNING_FINGERPRINT --public-key /path/to/public.asc \
+  /path/to/one.html /path/to/two.html
+```
+
+The script builds `../attest` offline with Go (override with `ATTEST_SOURCE_DIR`)
+and runs `attest verify --trusted` in an isolated public-only GPG keyring.
+Use `--browser-only` in place of `--public-key /path/to/public.asc` to skip
+the CLI comparison. Both browsers read temporary copies, check the signer and
+preview separately, reject a one-byte change, revisit the original, then check
+clearing and reload. Results print to the terminal.
+
+The script points each test browser's HTTP and HTTPS proxy at an unused
+loopback port. WebDriver stays local. Host network settings stay unchanged.
+For a fully disconnected trial, disconnect the host after preparing the tools
+and builds, before running the command.
