@@ -23,34 +23,57 @@ def check_firefox(api, prefix, page_handle, probe_handle, origin, counts, mode,
                   header_cases, content_types, altered, observations, fingerprint):
     def query(url=None):
         api("POST", prefix + "/window", {"handle": probe_handle})
-        script = "const done=arguments[arguments.length-1]; browser.tabs.query({}).then(async tabs=>{const tab=tabs.find(t=>arguments[0] ? t.url===arguments[0] : t.url.startsWith(arguments[1])); if(!tab){done(null);return;} const page=await browser.runtime.sendMessage({type:'get-verification',tabId:tab.id,url:tab.url}); const badge=await browser.browserAction.getBadgeText({tabId:tab.id}); const color=await browser.browserAction.getBadgeBackgroundColor({tabId:tab.id}); const trace=await browser.runtime.sendMessage({type:'test-events'}); done({page,badge,color,trace});}).catch(e=>done({error:String(e)}));"
+        script = """
+            const [url, origin, done] = arguments;
+            (async () => {
+                // Read completion events before sampling the resulting page and badge.
+                const trace = await browser.runtime.sendMessage({type: "test-events"});
+                const tabs = await browser.tabs.query({});
+                const tab = tabs.find(t => url ? t.url === url : t.url.startsWith(origin));
+                if (!tab) return null;
+                const tabId = tab.id;
+                const page = await browser.runtime.sendMessage({type: "get-verification", tabId, url: tab.url});
+                const badge = await browser.browserAction.getBadgeText({tabId});
+                const color = await browser.browserAction.getBadgeBackgroundColor({tabId});
+                return {page, badge, color, trace};
+            })().then(done, e => done({error: String(e)}));
+        """
         return api("POST", prefix + "/execute/async", {"script": script, "args": [url, origin]})
 
-    def check(path, expected=None, green=True):
+    def final_result(path, expected, green=True, *, download=False):
+        badge, color = {
+            "AUTHENTIC": ("✓", [76, 175, 80]) if green else ("!", [255, 235, 59]),
+            "INVALID": ("!", [244, 67, 54]),
+            "UNKNOWN": ("?", [158, 158, 158]),
+        }[expected]
+        source = "unavailable" if download else "exact-response"
+        for _ in range(120):
+            result = query(origin + path)
+            if result and "page" in result:
+                page = result["page"]
+                ready = (not page.get("pending") and page["byteSource"] == source
+                         and page["result"]["verdict"] == expected and result["badge"] == badge
+                         and result["color"][:3] == color)
+                if ready and download:
+                    events = result["trace"]
+                    url = origin + "/attachment"
+                    ready = (any(e["name"] == "onCompleted" and e["details"]["url"] == url for e in events)
+                             and any(e["name"] == "complete" and e["args"][1]["url"] == url for e in events))
+                if ready:
+                    if expected == "AUTHENTIC":
+                        assert page["result"]["signerFingerprint"] == fingerprint, page
+                        assert page["responsePolicy"]["allowed"] is green, page
+                    observations.append({"path": "/attachment" if download else path,
+                                         "page": page, "badge": badge, "color": result["color"]})
+                    print(observations[-1]["path"], expected, source, badge, color, flush=True)
+                    return result
+            time.sleep(0.05)
+        raise AssertionError((path, expected, source, badge, color, result))
+
+    def check(path, expected="UNKNOWN", green=True):
         api("POST", prefix + "/window", {"handle": page_handle})
         api("POST", prefix + "/url", {"url": origin + path})
-        result = None
-        for _ in range(100):
-            result = query(origin + path)
-            if result and result.get("page", {}).get("byteSource") == "exact-response": break
-            if expected is None and result and result.get("page", {}).get("result", {}).get("verdict") == "UNKNOWN": break
-            time.sleep(0.05)
-        assert result and "page" in result, (path, result)
-        verdict = result["page"]["result"]["verdict"]
-        if expected:
-            if verdict != expected or expected == "AUTHENTIC" and result["page"].get("responsePolicy", {}).get("allowed") is not green:
-                print(json.dumps([event for event in result["trace"] if event.get("details", {}).get("url") == origin + path], indent=2), flush=True)
-            assert verdict == expected, (path, result)
-            if expected == "AUTHENTIC":
-                assert result["page"]["result"]["signerFingerprint"] == fingerprint, result
-                assert result["page"].get("responsePolicy", {}).get("allowed") is green, (path, result)
-                assert (result["badge"] == "✓") is green, (path, result)
-                assert (result["color"][:3] == [76, 175, 80]) is green, (path, result)
-                if not green: assert result["color"][:3] == [255, 235, 59], (path, result)
-        else: assert verdict != "AUTHENTIC" and result["badge"] != "✓", (path, result)
-        observations.append({"path": path, **{k: result[k] for k in ["page", "badge", "color"]}})
-        print(path, verdict, result["page"]["byteSource"], "green" if result["badge"] == "✓" else "not green", flush=True)
-        return result
+        return final_result(path, expected, green)
 
     for path in ["/signed", "/gzip", "/xml"]: check(path, "AUTHENTIC")
     for path in [*header_cases, *content_types]:
@@ -67,12 +90,7 @@ def check_firefox(api, prefix, page_handle, probe_handle, origin, counts, mode,
     # Refresh cannot qualify for green before navigation, and the
     # unsigned destination cannot inherit the body's valid signature.
     check("/header-refresh", "AUTHENTIC", green=False)
-    for _ in range(100):
-        result = query(origin + "/plain")
-        if result and result.get("page", {}).get("result", {}).get("verdict") == "UNKNOWN": break
-        time.sleep(0.05)
-    assert result and result["badge"] != "✓" and result["page"]["result"]["verdict"] == "UNKNOWN", result
-    print("/header-refresh destination UNKNOWN", flush=True)
+    final_result("/plain", "UNKNOWN")
     check("/alternate", "INVALID")
     assert counts["/alternate"] == 1, "Firefox verified a second response instead of delivered bytes"
     check("/appended")
@@ -91,14 +109,7 @@ def check_firefox(api, prefix, page_handle, probe_handle, origin, counts, mode,
     for path, target, green in [("/redirect", "/signed", True), ("/redirect-unsupported", "/signed", True), ("/redirect-to-unsupported", "/header-link", False)]:
         api("POST", prefix + "/window", {"handle": page_handle})
         api("POST", prefix + "/url", {"url": origin + path})
-        for _ in range(100):
-            result = query(origin + target)
-            if result and result.get("page", {}).get("result", {}).get("verdict") == "AUTHENTIC": break
-            time.sleep(0.05)
-        assert result["page"]["result"]["verdict"] == "AUTHENTIC", result
-        assert result["page"].get("responsePolicy", {}).get("allowed") is green, result
-        assert (result["badge"] == "✓") is green, result
-        print(path, "AUTHENTIC", "green" if green else "not green", flush=True)
+        final_result(target, "AUTHENTIC", green)
     check("/signed", "AUTHENTIC")
     check("/plain")
     before = counts["/signed"]
@@ -115,15 +126,17 @@ def check_firefox(api, prefix, page_handle, probe_handle, origin, counts, mode,
         assert result["page"]["result"]["verdict"] == "AUTHENTIC", result
     print("/history", result["page"]["result"]["verdict"], result["page"]["byteSource"], flush=True)
     api("POST", prefix + "/window", {"handle": page_handle})
-    api("POST", prefix + "/execute/sync", {"script": "window.location.href=arguments[0]; return null;", "args": [origin + "/attachment"]})
-    for _ in range(100):
-        if counts["/attachment"]: break
-        time.sleep(0.05)
-    assert counts["/attachment"], "download request did not start"
-    result = query()
-    assert result and "page" in result, result
-    assert result["page"]["result"]["verdict"] != "AUTHENTIC" and result["badge"] != "✓", result
-    print("/attachment UNKNOWN (displayed page not replaced by the signed download)", flush=True)
+    api("POST", prefix + "/execute/sync", {"script": "setTimeout(() => location.href = arguments[0], 0);", "args": [origin + "/attachment"]})
+    try:
+        assert mode["waiting"].wait(5), "download request did not start"
+        # A request alone is not evidence of completion. Hold the response
+        # until the test has observed that the check is still outstanding.
+        waiting = query()
+        assert waiting and not any(e["name"] == "onCompleted" and e["details"]["url"] == origin + "/attachment"
+                                   for e in waiting["trace"]), waiting
+    finally:
+        mode["release"].set()
+    final_result("/signed", "UNKNOWN", download=True)
 
 
 def run_smoke(browser):
@@ -178,7 +191,7 @@ def run_smoke(browser):
      delivered[name] = (...args) => { testEvents.push({name,args}); return original(...args); };
     }
     chrome.runtime.onMessage.addListener((message,_sender,respond) => { if(message?.type==='test-events') respond(testEvents); });
-    for (const [name, extra] of [['onBeforeRequest', []], ['onHeadersReceived', ['responseHeaders']], ['onErrorOccurred', []]]) {
+    for (const [name, extra] of [['onBeforeRequest', []], ['onHeadersReceived', ['responseHeaders']], ['onCompleted', []], ['onErrorOccurred', []]]) {
      const args = [details => testEvents.push({name, details}), {urls:['http://*/*','https://*/*'], types:['main_frame']}];
      if (name !== 'onErrorOccurred') args.push(extra);
      browser.webRequest[name].addListener(...args);
@@ -220,7 +233,8 @@ require(modules + "/esbuild").buildSync({entryPoints: [entry], outfile, nodePath
         class Handler(http.server.BaseHTTPRequestHandler):
             def do_GET(self):
                 counts[self.path] += 1
-                if self.path == "/delayed" and counts[self.path] == 2:
+                if ((self.path == "/delayed" and counts[self.path] == 2)
+                        or (browser == "firefox" and self.path == "/attachment")):
                     mode["waiting"].set()
                     if not mode["release"].wait(15):
                         self.send_error(504)
