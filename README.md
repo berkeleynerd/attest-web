@@ -65,6 +65,16 @@ sandboxed frame with a restrictive content security policy. Display uses those
 same verified bytes without a second read or a URL fetch. The signature covers
 the original bytes. The reading view can differ visually from the author's page.
 
+### Prepare a backup reader
+
+The reading list lasts only for the current tab. Prepare a backup so you can
+verify and read pages on another device without internet access.
+
+- Back up the signed HTML files on a separate device.
+- Save a trusted [build for your browser](#build-and-test) and its loading instructions.
+- Check the [built-in signing fingerprint](#trust) against an independent record.
+- Try **Open signed files** offline in a fresh profile and again after a browser restart.
+
 ## Delivered bytes and re-fetches
 
 Ordinary web navigation works independently of the reader. Neither browser
