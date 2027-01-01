@@ -7,15 +7,13 @@ import { verify as verifyCore } from "../src/verify-core/index";
 import { dearmor, parseSignaturePacket } from "../src/verify-core/openpgp";
 import { parseTrailer } from "../src/verify-core/trailer";
 import type { VerifyOptions } from "../src/verify-core/index";
-const TEST_KEYS = {FC0EE6372FB7C8DBA86B649F68150860153B19EC: "999866a772d618387041e54df5330baa49ab1d1c9c569331fdab16a72c08b896"};
-const verify = (bytes: Uint8Array, options?: VerifyOptions) => verifyCore(bytes, {knownKeys: TEST_KEYS, ...options});
+import { fingerprint as EXPECTED_FINGERPRINT, knownKeys } from "./fixture-key";
+const verify = (bytes: Uint8Array, options?: VerifyOptions) => verifyCore(bytes, {knownKeys, ...options});
 
 if (!globalThis.crypto) {
   (globalThis as any).crypto = webcrypto;
 }
 
-// Fixtures are signed by the throwaway test key
-const EXPECTED_FINGERPRINT = "FC0EE6372FB7C8DBA86B649F68150860153B19EC";
 const FIXTURES_DIR = path.join(__dirname, "fixtures");
 
 describe("verify-core", () => {
@@ -201,7 +199,10 @@ describe("verify-core", () => {
     assert.strictEqual(evidence.signatures.length, 1);
     const { R, S } = parseSignaturePacket(dearmor(evidence.signatures[0]!.armor));
     assert.ok(R.length < 32 || S.length < 32, "footgun.html must exercise a short signature MPI");
-    const res = await verify(bytes);
+    // This fixed fixture keeps its original throwaway signer across regeneration.
+    const res = await verifyCore(bytes, {knownKeys: {
+      FC0EE6372FB7C8DBA86B649F68150860153B19EC: "999866a772d618387041e54df5330baa49ab1d1c9c569331fdab16a72c08b896",
+    }});
     assert.strictEqual(res.verdict, "CRYPTO-VALID");
   });
 });

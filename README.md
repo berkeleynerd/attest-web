@@ -205,6 +205,19 @@ test creates a disposable GPG key and compares fresh signatures and adversarial
 edits against `attest verify`. It requires Go, GPG, and a peer attest checkout
 (`ATTEST_SOURCE_DIR` can specify it). Otherwise that integration test is skipped.
 
+### Regenerate the ordinary test fixtures
+
+After `npm ci`, install Go and GnuPG and keep the `attest` checkout beside
+`attest-web`, or set `ATTEST_SOURCE_DIR` to its path. From `attest-web`, run
+`npm run fixtures` and then `npm test`. Use a clean working tree because the
+command replaces six HTML files and `test/fixtures/public-key.json` together.
+Each run creates a fresh signing key, so the signatures and public key change.
+
+The generator builds a temporary CLI and removes its disposable keyring when
+it finishes. Only the tests read the generated public key. The extension's
+trusted signer and the separate short-component fixture `footgun.html` stay
+unchanged. If a file write fails, rerun the generator before using the set.
+
 With sibling checkouts of `attest` and `smol`, run the shared signing check
 from the `attest-web` directory. CI runs this in addition to the Node tests
 for the Chrome re-fetch, Firefox response capture and local reader.

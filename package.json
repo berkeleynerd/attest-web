@@ -7,6 +7,7 @@
     "test": "test"
   },
   "scripts": {
+    "fixtures": "tsx test/scripts/gen-fixtures.ts",
     "test": "tsx --test test/*.test.ts",
     "typecheck": "tsc --noEmit",
     "build": "node build.mjs"

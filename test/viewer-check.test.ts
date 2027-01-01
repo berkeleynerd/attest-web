@@ -6,10 +6,9 @@ import { RESPONSE_BYTE_LIMIT } from "../src/extension/limits";
 import { checkFile } from "../src/extension/viewer/check";
 import { presentation } from "../src/extension/results";
 import { verify } from "../src/verify-core/index";
+import { fingerprint, knownKeys } from "./fixture-key";
 
 const signed = readFileSync(join(__dirname, "fixtures", "index.html"));
-const fingerprint = "FC0EE6372FB7C8DBA86B649F68150860153B19EC";
-const knownKeys = { [fingerprint]: "999866a772d618387041e54df5330baa49ab1d1c9c569331fdab16a72c08b896" };
 const pinned = { knownKeys, expectedFingerprint: fingerprint };
 
 test("reads the local file once and returns exactly the signed prefix for the pinned key", async (t) => {

@@ -1,30 +1,13 @@
 #!/usr/bin/env node
-/**
- * gen-fixtures.ts
- *
- * Regenerates test/fixtures/ with lorem-ipsum HTML pages signed by the
- * throwaway test key. Requires:
- *   - The local `attest` binary at ../attest/attest
- *   - The throwaway GPG keyring at ./test-gpg  (not committed to the repo;
- *     recreate it with key-gen.txt if needed)
- *
- * Usage:
- *   npx tsx test/scripts/gen-fixtures.ts
- *
- * NOTE: This is a one-shot local utility. It is not run in CI.
- * Long-term intent is to replace the shell-out with a Node-native signer
- * once a test signing API exists.
- */
-
-import { execSync } from "node:child_process";
-import { mkdirSync, writeFileSync, copyFileSync, rmSync } from "node:fs";
+// Regenerate only the six ordinary pages and their public test key. The
+// short-component fixture has a separate key and must stay byte-for-byte intact.
+import { spawnSync } from "node:child_process";
+import { copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 
-const GNUPGHOME = resolve("test-gpg");
-const ATTEST    = resolve("../attest/attest");
-const KEY_FPR   = "FC0EE6372FB7C8DBA86B649F68150860153B19EC";
-const FIXTURES  = resolve("test/fixtures");
+const FIXTURES = resolve(__dirname, "../fixtures");
+const SOURCE = resolve(process.env["ATTEST_SOURCE_DIR"] || join(__dirname, "../../../attest"));
 
 const PAGES: Array<[filename: string, title: string, body: string]> = [
   ["index.html",                  "Lorem Ipsum — Index",            "Lorem ipsum dolor sit amet, consectetur adipiscing elit."],
@@ -47,24 +30,60 @@ function makeHtml(title: string, body: string): string {
 `;
 }
 
-const tmp = join(tmpdir(), "attest-fixture-gen");
-mkdirSync(tmp, { recursive: true });
+function generate(): void {
+  const work = mkdtempSync(join(tmpdir(), "aw-gen-"));
+  const home = join(work, "gpg");
+  const env = { ...process.env, GNUPGHOME: home };
+  const tool = join(work, process.platform === "win32" ? "attest.exe" : "attest");
 
-for (const [filename, title, body] of PAGES) {
-  const src    = join(tmp, filename);
-  const signed = src.replace(".html", ".attest.html");
-  const dst    = join(FIXTURES, filename);
+  function run(step: string, binary: string, args: string[], cwd = work): string {
+    const result = spawnSync(binary, args, { cwd, env, encoding: "utf8", timeout: 120_000 });
+    if (result.error || result.status !== 0) {
+      // Child output and arguments can contain key material or personal paths.
+      const reason = (result.error as NodeJS.ErrnoException | undefined)?.code ?? result.signal ?? `exit ${result.status}`;
+      throw new Error(`${step} failed (${reason})`);
+    }
+    return result.stdout;
+  }
 
-  writeFileSync(src, makeHtml(title, body), "utf8");
+  try {
+    mkdirSync(home, { mode: 0o700 });
+    run("Building attest (check Go and ATTEST_SOURCE_DIR)", "go", ["build", "-o", tool, "."], SOURCE);
+    run("Creating a disposable GPG key", "gpg", [
+      "--batch", "--pinentry-mode", "loopback", "--passphrase", "", "--quick-generate-key",
+      "Fixture Test <fixtures@example.invalid>", "ed25519", "sign", "1d",
+    ]);
+    const records = run("Reading the test public key", "gpg", [
+      "--batch", "--with-colons", "--with-key-data", "--list-keys",
+    ]).split(/\r?\n/).map(line => line.split(":"));
+    const fingerprint = records.find(row => row[0] === "fpr")?.[9];
+    const point = records.find(row => row[0] === "pkd" && row[1] === "1")?.[3];
+    if (!fingerprint || !/^[A-F0-9]{40}$/.test(fingerprint) || !point || !/^40[0-9a-f]{64}$/i.test(point)) {
+      throw new Error("GPG did not return the expected test public key");
+    }
 
-  execSync(`${ATTEST} sign -force -k ${KEY_FPR} ${src}`, {
-    env: { ...process.env, GNUPGHOME },
-    stdio: "ignore",
-  });
-
-  copyFileSync(signed, dst);
-  rmSync(signed);
-  console.log(`  signed → ${dst}`);
+    const input = join(work, "unsigned page.html");
+    for (const [filename, title, body] of PAGES) {
+      writeFileSync(input, makeHtml(title, body));
+      run(`Signing ${filename}`, tool, ["sign", "-k", fingerprint, "--out", join(work, filename), input]);
+    }
+    const metadata = "public-key.json";
+    writeFileSync(join(work, metadata), JSON.stringify({ fingerprint, publicKey: point.slice(2) }, null, 2) + "\n");
+    mkdirSync(FIXTURES, { recursive: true });
+    for (const name of [...PAGES.map(([name]) => name), metadata]) {
+      copyFileSync(join(work, name), join(FIXTURES, name));
+    }
+  } finally {
+    spawnSync("gpgconf", ["--kill", "all"], { env, stdio: "ignore", timeout: 10_000 });
+    rmSync(work, { recursive: true, force: true });
+  }
 }
 
-console.log("\nDone. All fixtures replaced with lorem-ipsum + throwaway-key signatures.");
+try {
+  generate();
+  console.log("Regenerated six signed pages and their public test key.");
+} catch (error) {
+  const reason = error instanceof Error && !("code" in error) ? error.message : "check temporary and fixture directory access";
+  console.error("Fixture generation failed:", reason);
+  process.exitCode = 1;
+}
