@@ -52,6 +52,8 @@ def browser_session(browser, extension, work, *, offline=False):
             str.maketrans("0123456789abcdef", "abcdefghijklmnop"))
         popup = f"chrome-extension://{extension_id}/popup/popup.html"
         args = [driver_bin, f"--port={port}"]
+        if not offline:
+            args.append("--verbose")  # Include Chrome startup errors in the disposable smoke log.
         options = {"binary": binary, "enableExtensionTargets": True, "args": [
             "--headless", "--disable-background-networking", "--no-first-run",
             f"--load-extension={path}", f"--disable-extensions-except={path}",

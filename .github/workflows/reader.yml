@@ -67,4 +67,10 @@ jobs:
           SMOL_SOURCE_DIR: ${{ github.workspace }}/smol
           CHROME_BIN: ${{ runner.temp }}/chrome-linux64/chrome
           CHROMEDRIVER_BIN: ${{ runner.temp }}/chromedriver-linux64/chromedriver
-        run: python3 test/scripts/chrome-smoke.py
+          # Use the sandbox provided by the runner's installed Google Chrome.
+          CHROME_DEVEL_SANDBOX: /opt/google/chrome/chrome-sandbox
+        run: |
+          test -x "$CHROME_DEVEL_SANDBOX"
+          "$CHROME_BIN" --version
+          "$CHROMEDRIVER_BIN" --version
+          python3 test/scripts/chrome-smoke.py
