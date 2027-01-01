@@ -4,9 +4,11 @@ import type { PageVerification } from "../results";
 async function run(): Promise<void> {
   const app = document.getElementById("app")!;
   try {
-    const [tab] = await chrome.tabs.query({active: true, currentWindow: true});
+    // Firefox MV2 exposes promise-based calls through the browser namespace.
+    const api = typeof browser === "undefined" ? chrome : browser;
+    const [tab] = await api.tabs.query({active: true, currentWindow: true});
     if (tab?.id === undefined || !tab.url) { app.textContent = "No page to verify."; return; }
-    const page: PageVerification = await chrome.runtime.sendMessage({type: "get-verification", tabId: tab.id, url: tab.url});
+    const page: PageVerification = await api.runtime.sendMessage({type: "get-verification", tabId: tab.id, url: tab.url});
     const view = presentation(page);
     const heading = document.createElement("div");
     heading.className = "verdict";

@@ -14,7 +14,7 @@ import threading
 import time
 
 from chrome_navigation import check_chrome
-from live_driver import ROOT, browser_session
+from live_driver import ROOT, browser_session, check_popup
 from offline_checks import altered_copy, check_cli, check_pages
 from reader_checks import Reader
 
@@ -78,12 +78,14 @@ def check_firefox(api, prefix, page_handle, probe_handle, origin, counts, mode,
     check("/appended")
     check("/plain")
     check("/reload", "AUTHENTIC")
+    check_popup(api, prefix, origin + "/reload", "AUTHENTIC", "exact-response", fingerprint)
     mode["headers"] = [("Link", '</unsigned.css>; rel="stylesheet"')]
     check("/reload", "AUTHENTIC", green=False)
     mode["headers"] = []
     check("/reload", "AUTHENTIC")
     mode["reload"] = altered
     check("/reload", "INVALID")
+    check_popup(api, prefix, origin + "/reload", "INVALID", "exact-response")
     # A server redirect must verify the final delivered document.
     for path, target, green in [("/redirect", "/signed", True), ("/redirect-unsupported", "/signed", True), ("/redirect-to-unsupported", "/header-link", False)]:
         api("POST", prefix + "/window", {"handle": page_handle})
@@ -253,6 +255,7 @@ require(modules + "/esbuild").buildSync({entryPoints: [entry], outfile, nodePath
 
         try:
             with browser_session(browser, extension, work) as session:
+                check_popup(*session[:2], None, "UNKNOWN", "unavailable")
                 navigation = check_firefox if browser == "firefox" else check_chrome
                 navigation(*session[:4], origin, counts, mode, header_cases, content_types,
                            altered, observations, fingerprint)

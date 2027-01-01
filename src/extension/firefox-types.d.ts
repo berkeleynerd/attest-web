@@ -2,6 +2,8 @@ import type { ResponseFilter } from "./capture";
 import type { ResponseHeader } from "./response-policy";
 declare global {
   const browser: {
+    tabs: Pick<typeof chrome.tabs, "query">;
+    runtime: Pick<typeof chrome.runtime, "sendMessage">;
     webRequest: {
       filterResponseData(requestId: string): ResponseFilter;
       onBeforeRequest: {

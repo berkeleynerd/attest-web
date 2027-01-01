@@ -2,6 +2,8 @@
 
 import time
 
+from live_driver import check_popup
+
 
 def check_chrome(api, prefix, page_handle, probe_handle, origin, counts, mode,
                  header_cases, content_types, altered, observations, fingerprint):
@@ -79,6 +81,7 @@ def check_chrome(api, prefix, page_handle, probe_handle, origin, counts, mode,
     # The displayed response is altered, while the re-fetch gets valid bytes.
     # Even with a matching fingerprint, Chrome must show a yellow warning.
     visit("/alternate")
+    check_popup(api, prefix, origin + "/alternate", "RE-FETCH VERIFIED", "refetch", fingerprint)
     assert counts["/alternate"] == 2, counts
     visit("/appended", "UNKNOWN")
     visit("/plain", "UNKNOWN")

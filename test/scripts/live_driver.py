@@ -16,6 +16,44 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[2]
 
 
+def check_popup(api, prefix, url, label, source, fingerprint=None):
+    """Load the packaged popup with the fixture tab active. None selects the probe itself."""
+    script = """
+        const [url, done] = arguments;
+        const ext = typeof browser === "undefined" ? chrome : browser;
+        (async () => {
+            const probe = await ext.tabs.getCurrent();
+            const target = url ? (await ext.tabs.query({})).find(t => t.url === url) : probe;
+            const frame = document.createElement("iframe");
+            try {
+                await ext.tabs.update(target.id, {active: true});
+                // The probe stays in the background while the popup queries the real active tab.
+                await new Promise(resolve => {
+                    frame.onload = resolve;
+                    frame.src = ext.runtime.getURL("popup/popup.html?smoke");
+                    document.body.append(frame);
+                });
+                const app = frame.contentDocument.querySelector("#app");
+                if (app.textContent === "Verifying...") {
+                    await new Promise(resolve => new MutationObserver(resolve).observe(app, {childList: true}));
+                }
+                return {label: app.querySelector(".verdict")?.innerText, text: app.innerText, url: target.url};
+            } finally {
+                frame.remove();
+                await ext.tabs.update(probe.id, {active: true});
+            }
+        })().then(done, error => done({error: String(error)}));
+    """
+    result = api("POST", prefix + "/execute/async", {"script": script, "args": [url]})
+    assert result.get("label") == label, result
+    assert f"Checked: {source} of {result['url']}" in result["text"], result
+    if fingerprint:
+        assert "Verified signing key: " + fingerprint in result["text"], result
+    else:
+        assert "Verified signing key:" not in result["text"], result
+    print("popup", label, source, flush=True)
+
+
 @contextmanager
 def browser_session(browser, extension, work, *, offline=False):
     """Start a driver on loopback with a disposable browser profile."""
