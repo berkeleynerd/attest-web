@@ -84,15 +84,16 @@ test("missing key, altered bytes and trailing bytes expose no signer or payload"
   const file = new File([signed], "page.html");
   const changed = new File(["!", signed.subarray(1)], "page.html");
   const trailing = new File([signed, "\n"], "page.html");
-  for (const [input, options, verdict] of [
-    [file, { ...pinned, knownKeys: {} }, "UNKNOWN"],
-    [changed, pinned, "INVALID"],
-    [trailing, pinned, "UNKNOWN"],
-    [new File(["<p>Unsigned</p>"], "page.html"), pinned, "UNKNOWN"],
+  const unreadable = "No readable signature was found in this file.";
+  for (const [input, options, verdict, reason] of [
+    [file, { ...pinned, knownKeys: {} }, "UNKNOWN", "The public key for this signature is unavailable."],
+    [changed, pinned, "INVALID", "The file failed the signature check."],
+    [trailing, pinned, "UNKNOWN", unreadable],
+    [new File(["<p>Unsigned</p>"], "page.html"), pinned, "UNKNOWN", unreadable],
   ] as const) {
     const result = await checkFile(input, options);
     assert.equal(result.verdict, verdict);
-    assert.ok(result.reason);
+    assert.equal(result.reason, reason);
     assert.ok(!("signerFingerprint" in result));
     assert.ok(!("payload" in result));
   }

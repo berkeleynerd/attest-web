@@ -29,7 +29,7 @@ export async function checkFile(
     return { verdict: "UNKNOWN", reason: "The file size changed while reading. Select it again." };
   }
 
-  const { verdict, signerFingerprint, signerMismatch, payloadLength, cryptoUnavailable } = await verify(bytes, options);
+  const { verdict, signerFingerprint, signerMismatch, payloadLength, cryptoUnavailable, keyUnavailable } = await verify(bytes, options);
   if (cryptoUnavailable) return { verdict: "UNKNOWN", reason: WEBCRYPTO_UNAVAILABLE };
   if (verdict === "AUTHENTIC") {
     const expected = options.expectedFingerprint?.replace(/\s/g, "").toUpperCase();
@@ -47,10 +47,7 @@ export async function checkFile(
       : "The signature is valid, but no expected signer was selected." };
   }
   // Other results may include an unverified fingerprint from the signature packet.
-  return {
-    verdict,
-    reason: verdict === "INVALID"
-      ? "The file failed the signature check."
-      : "Could not verify this file with the available keys.",
-  };
+  if (verdict === "INVALID") return { verdict, reason: "The file failed the signature check." };
+  if (keyUnavailable) return { verdict, reason: "The public key for this signature is unavailable." };
+  return { verdict, reason: "No readable signature was found in this file." };
 }

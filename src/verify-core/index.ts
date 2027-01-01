@@ -42,17 +42,16 @@ export async function verify(bytes: Uint8Array, options?: VerifyOptions): Promis
     const sigBytes = dearmor(openpgpSig.armor);
     const parsedSig = parseSignaturePacket(sigBytes);
 
-    let signerFingerprintHex = "";
-    if (parsedSig.issuerFingerprint) {
-      signerFingerprintHex = bytesToHex(parsedSig.issuerFingerprint).toUpperCase();
+    if (!parsedSig.issuerFingerprint?.length) {
+      return { verdict: "UNKNOWN", evidence, payloadLength: payload.length, hashMatch };
     }
-
+    const signerFingerprintHex = bytesToHex(parsedSig.issuerFingerprint).toUpperCase();
     const pubKeyHex = knownKeys[signerFingerprintHex];
 
     if (!pubKeyHex) {
-      // Key not known
       return {
         verdict: "UNKNOWN",
+        keyUnavailable: true,
         evidence,
         signerFingerprint: signerFingerprintHex,
         payloadLength: payload.length,

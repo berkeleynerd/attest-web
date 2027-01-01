@@ -312,11 +312,27 @@ require(modules + "/esbuild").buildSync({entryPoints: [entry], outfile, nodePath
                 invalid = work / "invalid.html"
                 invalid.write_bytes(local.read_bytes().replace(b"Signed page", b"Forged page", 1))
                 blocked = sign_local("blocked.html", paragraph + f'<img src="{origin}/reader-image">')
+                trailing = work / "trailing.html"
+                trailing.write_bytes(signed + b"\n")
+                # The disposable reader has no public key for the signed repository fixture.
+                missing_key = ROOT / "test/fixtures/index.html"
+                unreadable = "No readable signature was found in this file."
                 # Picking one more file appends it and opens the new selection.
-                for path, state in [(local, "verified"), (invalid, "failed"), (renamed, "verified"), (blocked, "blocked")]:
+                selections = [
+                    (local, "verified", None),
+                    (invalid, "failed", "The file failed the signature check."),
+                    (renamed, "verified", None),
+                    (blocked, "blocked", None),
+                    (input_file, "failed", unreadable),
+                    (trailing, "failed", unreadable),
+                    (missing_key, "failed", "The public key for this signature is unavailable."),
+                ]
+                for path, state, reason in selections:
                     reader.choose(path)
                     check_reader(state, path)
-                reader.check_list([local, invalid, renamed, blocked])
+                    if reason:
+                        assert reader.evaluate("return document.querySelector('#message').textContent;") == reason, path.name
+                reader.check_list([path for path, _, _ in selections])
                 reader.click("#list button.open", 0)
                 check_reader("verified", local)
                 # Simulate missing WebCrypto in this disposable reader tab only.

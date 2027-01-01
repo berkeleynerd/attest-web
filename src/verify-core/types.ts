@@ -26,6 +26,8 @@ export interface VerifyResult {
   verdict: Verdict;
   /** A required WebCrypto operation is missing or unsupported. */
   cryptoUnavailable?: true;
+  /** The signature named a key that was absent from the local key set. */
+  keyUnavailable?: true;
   /** Set only when the signature verified with a known but unexpected key. */
   signerMismatch?: true;
   evidence?: Evidence;
