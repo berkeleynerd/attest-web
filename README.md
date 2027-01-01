@@ -51,9 +51,14 @@ Only the verified byte range before the evidence trailer goes to the display
 check. The bundled HTML parser (`parse5`) works on UTF-8 text without loading
 resources. The reader keeps text, headings, lists, tables and embedded base64
 PNG, JPEG, GIF, WebP and AVIF images. It removes author styles, metadata and
-link destinations, and expands `smol`'s numbered checkbox notes inline.
-Scripts, event handlers, forms, frames, SVG, external images, external style
-sheets and other unsupported markup block display.
+link destinations. Numbered `smol` notes and `details` sections expand inline,
+with each `summary` shown as a static heading.
+
+The reader also supports a small inline SVG symbol with a plain-text title,
+a zero-origin view box, and one closed polygon drawn with integer coordinate
+pairs and a solid hex fill. It rebuilds the symbol at text size from those
+values. Other SVG, scripts, event handlers, forms, frames, external images,
+external style sheets and unsupported markup block display.
 
 The extension gives the filtered content its own styles and displays it in a
 sandboxed frame with a restrictive content security policy. Display uses those
@@ -115,10 +120,11 @@ support.
 
 ## Trust
 
-`src/verify-core/trust.ts` contains the compiled-in production public key:
+`src/verify-core/trust.ts` contains the operator-confirmed public key.
+Its signing fingerprint is
 
 ```
-C6174EFE4839EBCFE724670FAE2EC3CBB111EB87
+A7BC32B2F3CD42A1920C28A5FF6243929AE05FD8
 ```
 
 The extension explicitly selects that fingerprint as the expected signer. Test

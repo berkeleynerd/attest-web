@@ -58,6 +58,52 @@ test("smol notes keep their text and numbering without checkbox controls", () =>
   assert.doesNotMatch(html, /<input|<label|cb1/);
 });
 
+test("expands disclosures, keeps their contents and replaces paired toggle labels", () => {
+  const out = preview(encoder.encode(`<details class="toc" open>
+    <summary id="heading"><span>Show contents</span><span>Hide contents</span> · 2 sections</summary>
+    <ol><li><a href="#a">Start</a></li><li>End</li></ol>
+    <details lang="fr"><summary><em>Note</em></summary>Texte</details></details>`));
+  assert.match(out, /<div class="summary">Contents · 2 sections<\/div>/);
+  assert.match(out, /<ol><li><a>Start<\/a><\/li><li>End<\/li><\/ol>/);
+  assert.match(out, /<div lang="fr"><div class="summary"><em>Note<\/em><\/div>Texte<\/div>/);
+  assert.doesNotMatch(out, /<details|<summary|Show contents|Hide contents|href=|id=/);
+  for (const content of ["<script>void 0</script>", "<img src='picture.png'>", "<button>Open</button>"]) {
+    blocked(encoder.encode(`<details><summary>More</summary>${content}</details>`), content);
+  }
+  blocked(encoder.encode("<summary>Orphan</summary>"), "summary without details");
+});
+
+const symbol = `<svg role="img" viewBox="0 0 20 20" style="width: 2em" xmlns="http://www.w3.org/2000/svg" version="1.1">
+  <title>Triangle &amp; point</title>
+  <path d="m 2,2 16,0 -8,16 z" id="marker" style="fill:#c00"/>
+</svg>`;
+
+test("rebuilds a titled polygon with just its geometry and solid color", () => {
+  const out = preview(encoder.encode(`<p>Mark ${symbol} here</p>`));
+  assert.match(out, /<svg role="img" viewBox="0 0 20 20" width="1em" height="1em">/);
+  assert.match(out, /<title>Triangle &amp; point<\/title><path d="m 2,2 16,0 -8,16 z" fill="#c00"><\/path><\/svg> here/);
+  assert.doesNotMatch(out, /\s(?:style|id|xmlns|version)=/);
+  const hex = preview(encoder.encode(symbol.replace('style="fill:#c00"', 'fill="#0A63cb"')));
+  assert.match(hex, /fill="#0A63cb"/);
+});
+
+test("other SVG structures, handlers, references and unsupported styles block display", () => {
+  for (const [part, replacement] of [
+    ["<svg ", '<svg onload="void 0" '],
+    ["<title>", "<title><em>More</em>"],
+    ["<path ", '<path onclick="void 0" '],
+    ["<path ", '<path href="#other" '],
+    ["</svg>", '<use href="#marker"/></svg>'],
+    ["/>", "><animate/></path>"],
+    ["0 0 20 20", "0 0 0 20"],
+    ["m 2,2 16,0 -8,16 z", "M 2,2"],
+    ["fill:#c00", "fill:url(#pattern)"],
+    ["fill:#c00", "fill:#c00;stroke:blue"],
+  ] as const) {
+    blocked(encoder.encode(symbol.replace(part, replacement)), replacement);
+  }
+});
+
 test("active, interactive, foreign and externally loaded content prevents a preview", () => {
   for (const markup of [
     "<script>void 0</script>", '<body onload="void 0">Hello</body>', '<p onclick="void 0">Hello</p>',

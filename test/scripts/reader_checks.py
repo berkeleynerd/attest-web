@@ -63,7 +63,7 @@ class Reader:
         self.call("POST", "/refresh", {})
         self.wait_for_picker()
 
-    def check(self, expected, fingerprint, path=None, *, sample_title=None, fixture=False):
+    def check(self, expected, fingerprint, path=None, *, sample_title=None, fixture=False, inspect_preview=None):
         name = path.name if path else ""
         for _ in range(150):
             state, shown = self.evaluate("return [document.querySelector('#status').dataset.state, document.querySelector('#name').textContent];")
@@ -107,7 +107,7 @@ class Reader:
                         break
                     time.sleep(0.05)
                 assert text, "No readable text in preview"
-                assert not self.evaluate("return !!document.querySelector('a[href],input,label,script,form,iframe');")
+                assert not self.evaluate("return !!document.querySelector('a[href],input,label,script,form,iframe,details,summary');")
                 assert self.evaluate("return Array.from(document.images).every(i => i.complete && i.naturalWidth > 0);"), "Missing image"
                 if sample_title:
                     assert text.startswith(sample_title), sample_title
@@ -116,6 +116,8 @@ class Reader:
                         assert self.evaluate("return document.querySelectorAll('.note sup').length;") == 3
                 elif fixture:
                     assert text == "Signed page Café 日本語"
+                if inspect_preview:
+                    inspect_preview(text)
                 observation.update(characters=len(text), text_hash=hashlib.sha256(text.encode()).hexdigest())
             finally:
                 self.call("POST", "/frame/parent", {})

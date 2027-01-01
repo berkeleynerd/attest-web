@@ -19,9 +19,56 @@ const header = `<!doctype html><html><head>
   pre { overflow: auto; padding: 1em; background: #f2f6f5 }
   blockquote { border-inline-start: 3px solid #9fbdb7; margin-inline: 0; padding-inline-start: 1.5em }
   .note + span { margin-inline: .4em; font-size: .9em; color: #46615b; background: #f2f6f5 }
+  .summary { font-weight: bold; margin-block: 1em .5em }
   table { border-collapse: collapse }
   th,td { border: 1px solid #bdcdca; padding: .3em .6em }
 </style></head>`;
+
+// Rebuild a small inline symbol from geometry and a solid color. Keep no
+// author styles, resource references, IDs or other SVG content.
+function restrictSymbol(svg: Tree.Element): void {
+  const parts = svg.childNodes.filter(n => !("value" in n && !n.value.trim()));
+  const [title, path] = parts;
+  if (parts.length !== 2 || !title || !("tagName" in title) || title.tagName !== "title" ||
+      !path || !("tagName" in path) || path.tagName !== "path" ||
+      title.namespaceURI !== html.NS.SVG || path.namespaceURI !== html.NS.SVG ||
+      title.attrs.length || title.childNodes.length !== 1 || path.childNodes.length ||
+      svg.attrs.some(a => !["role", "viewBox", "style", "xmlns", "version", "width", "height"].includes(a.name)) ||
+      path.attrs.some(a => !["d", "id", "style", "fill"].includes(a.name))) {
+    throw new Error("Unsupported SVG structure");
+  }
+  const text = title.childNodes[0];
+  const viewBox = svg.attrs.find(a => a.name === "viewBox")?.value.trim();
+  const d = path.attrs.find(a => a.name === "d")?.value.trim();
+  const style = path.attrs.find(a => a.name === "style")?.value.trim();
+  const fill = style === undefined ? path.attrs.find(a => a.name === "fill")?.value
+    : /^fill\s*:\s*(#[a-f0-9]+)\s*;?$/i.exec(style)?.[1];
+  // One closed polygon, expressed as a move followed by implicit straight lines.
+  if (!text || !("value" in text) || !text.value.trim() ||
+      !viewBox || !/^0\s+0\s+[1-9]\d{0,4}\s+[1-9]\d{0,4}$/.test(viewBox) ||
+      !d || d.length > 4096 || !/^[Mm]\s*-?\d{1,5},-?\d{1,5}(?:\s+-?\d{1,5},-?\d{1,5}){2,}\s*[Zz]$/.test(d) ||
+      !fill || !/^#[a-f0-9]{3}(?:[a-f0-9]{3})?$/i.test(fill)) {
+    throw new Error("Unsupported SVG symbol");
+  }
+  svg.childNodes = [title, path];
+  svg.attrs = [{ name: "role", value: "img" }, { name: "viewBox", value: viewBox },
+    { name: "width", value: "1em" }, { name: "height", value: "1em" }];
+  path.attrs = [{ name: "d", value: d }, { name: "fill", value: fill }];
+}
+
+// Some summaries contain two alternating CSS labels for the same control.
+// In the always-expanded reader replace just that pair, retaining the count.
+function expandSummary(summary: Tree.Element): void {
+  const [show, hide] = summary.childNodes;
+  function label(node: Tree.ChildNode | undefined, action: string): boolean {
+    if (!node || !("tagName" in node) || node.tagName !== "span" || node.childNodes.length !== 1) return false;
+    const text = node.childNodes[0];
+    return !!text && "value" in text && text.value === action + " contents";
+  }
+  if (label(show, "Show") && label(hide, "Hide")) {
+    summary.childNodes.splice(0, 2, { nodeName: "#text", value: "Contents", parentNode: summary });
+  }
+}
 
 // Work on a plain data tree. No part of the input enters a browser DOM until
 // the entire tree passes and only the retained elements have been serialized.
@@ -30,6 +77,10 @@ function restrict(parent: Tree.ParentNode): void {
     if (!("tagName" in node)) return node.nodeName === "#text";
     const { tagName, attrs } = node;
     const attr = (name: string) => attrs.find(a => a.name === name)?.value;
+    if (node.namespaceURI === html.NS.SVG && tagName === "svg") {
+      restrictSymbol(node);
+      return true;
+    }
     if (node.namespaceURI !== html.NS.HTML || attrs.some(a => a.name.startsWith("on"))) {
       throw new Error("Unsupported markup");
     }
@@ -39,6 +90,20 @@ function restrict(parent: Tree.ParentNode): void {
     if (tagName === "meta" && attr("http-equiv") === undefined &&
         (attr("charset") ?? "utf-8").toLowerCase() === "utf-8") return false;
     if (tagName === "link" && attr("rel")?.toLowerCase() === "canonical") return false;
+    // Check even content that started out closed before replacing its controls.
+    if (tagName === "details" || tagName === "summary") {
+      if (tagName === "summary" && (!("tagName" in parent) || parent.tagName !== "details")) {
+        throw new Error("Unexpected summary");
+      }
+      restrict(node);
+      node.nodeName = node.tagName = "div";
+      node.attrs = attrs.filter(a => a.name === "lang" || a.name === "dir");
+      if (tagName === "summary") {
+        expandSummary(node);
+        node.attrs.push({ name: "class", value: "summary" });
+      }
+      return true;
+    }
     // Expand smol's numbered notes inline, without their checkbox controls.
     if (tagName === "input" && attrs.length === 2 && attr("type") === "checkbox" &&
         /^cb[0-9]+$/.test(attr("id") ?? "")) return false;

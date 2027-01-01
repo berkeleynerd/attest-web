@@ -306,6 +306,27 @@ require(modules + "/esbuild").buildSync({entryPoints: [entry], outfile, nodePath
                 reader.click("#clear")
                 check_reader("idle")
 
+                illustrated = sign_local("contents.html", """
+                    <svg role="img" viewBox="0 0 20 20"><title>Triangle</title>
+                      <path d="m 2,2 16,0 -8,16 z" style="fill:#c00"/></svg>
+                    <details><summary><span>Show contents</span><span>Hide contents</span> · 2 sections</summary>
+                      <ol><li><a href="#intro">Introduction</a></li><li>Conclusion</li></ol></details>
+                """)
+
+                def check_contents(text):
+                    assert "Contents · 2 sections" in text and "Introduction" in text and "Conclusion" in text
+                    assert reader.evaluate("""
+                        const shape = document.querySelector('svg[role="img"] path');
+                        return shape?.getBoundingClientRect().width > 0 &&
+                            getComputedStyle(shape).fill === 'rgb(204, 0, 0)' &&
+                            document.querySelector('svg title')?.textContent === 'Triangle';
+                    """)
+
+                reader.choose(illustrated)
+                reader.check("verified", fingerprint, illustrated, inspect_preview=check_contents)
+                reader.click("#clear")
+                check_reader("idle")
+
                 if os.environ.get("SMOL_SOURCE_DIR"):
                     smol = Path(os.environ["SMOL_SOURCE_DIR"]).resolve()
                     site = work / "sample"
