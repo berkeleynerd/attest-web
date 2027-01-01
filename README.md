@@ -150,7 +150,10 @@ text nodes rather than interpreting metadata as HTML.
 
 The library reports body-byte cryptography independently of HTTP metadata. It
 cannot apply the extension's display-header checks without a delivered response.
-Malformed or unsupported signatures return UNKNOWN. Cryptographically invalid
+Malformed or unsupported signatures return UNKNOWN. When a required WebCrypto
+operation is missing or unsupported, the result is UNKNOWN with
+`cryptoUnavailable: true`. The reader keeps the preview hidden and explains
+why it could not check the file. Cryptographically invalid
 signatures and verified unexpected signers both return INVALID. Only a verified
 unexpected signer sets `signerMismatch`, so the reader can distinguish those
 outcomes without displaying an unverified key. The GPG-backed CLI

@@ -4,6 +4,8 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { RESPONSE_BYTE_LIMIT } from "../src/extension/limits";
 import { checkFile } from "../src/extension/viewer/check";
+import { presentation } from "../src/extension/results";
+import { verify } from "../src/verify-core/index";
 
 const signed = readFileSync(join(__dirname, "fixtures", "index.html"));
 const fingerprint = "FC0EE6372FB7C8DBA86B649F68150860153B19EC";
@@ -22,6 +24,42 @@ test("reads the local file once and returns exactly the signed prefix for the pi
   const end = signed.indexOf("\n<!--ATTEST EVIDENCE V1\n");
   assert.ok(end > 0);
   assert.deepEqual(result.payload, Uint8Array.from(signed.subarray(0, end)));
+});
+
+test("missing WebCrypto leaves an unchanged file unverified without reporting a mismatch", async (t) => {
+  const file = new File([signed], "page.html");
+  assert.equal((await checkFile(file, pinned)).verdict, "AUTHENTIC");
+  const unavailable = t.mock.getter(globalThis, "crypto", () => undefined);
+  const result = await verify(signed, pinned);
+  assert.equal(result.verdict, "UNKNOWN");
+  assert.ok(!("hashMatch" in result));
+  assert.ok(!("signerFingerprint" in result));
+  const page = presentation({url: "https://example.org/", byteSource: "exact-response", result});
+  assert.equal(page.label, "UNKNOWN");
+  assert.match(page.explanation, /WebCrypto/);
+  const hidden = await checkFile(file, pinned);
+  assert.equal(hidden.verdict, "UNKNOWN");
+  assert.match(hidden.reason, /WebCrypto/);
+  assert.ok(!("payload" in hidden));
+  assert.ok(!("signerFingerprint" in hidden));
+
+  unavailable.mock.restore();
+  assert.equal((await checkFile(file, pinned)).verdict, "AUTHENTIC");
+  const altered = Uint8Array.from(signed);
+  altered[0] = altered[0]! ^ 1;
+  const invalid = await verify(altered, pinned);
+  assert.equal(invalid.verdict, "INVALID");
+  assert.equal(invalid.hashMatch, false);
+});
+
+test("an unsupported signature operation does not report a bad signature", async (t) => {
+  t.mock.method(crypto.subtle, "importKey", async () => {
+    throw new DOMException("Unsupported algorithm", "NotSupportedError");
+  });
+  const hidden = await checkFile(new File([signed], "page.html"), pinned);
+  assert.equal(hidden.verdict, "UNKNOWN");
+  assert.match(hidden.reason, /WebCrypto/);
+  assert.ok(!("payload" in hidden));
 });
 
 test("a verified key without a pin identifies the signer but releases no payload", async () => {

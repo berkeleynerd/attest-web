@@ -24,6 +24,8 @@ export interface Signature {
 
 export interface VerifyResult {
   verdict: Verdict;
+  /** A required WebCrypto operation is missing or unsupported. */
+  cryptoUnavailable?: true;
   /** Set only when the signature verified with a known but unexpected key. */
   signerMismatch?: true;
   evidence?: Evidence;

@@ -101,9 +101,9 @@ export async function verify(bytes: Uint8Array, options?: VerifyOptions): Promis
         hashMatch
       };
     }
-  } catch (e: any) {
-    if (e.message && e.message.startsWith("UNKNOWN")) {
-      return { verdict: "UNKNOWN" };
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "NotSupportedError") {
+      return { verdict: "UNKNOWN", cryptoUnavailable: true };
     }
     return { verdict: "UNKNOWN" };
   }

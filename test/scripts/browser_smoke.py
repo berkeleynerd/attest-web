@@ -284,7 +284,13 @@ require(modules + "/esbuild").buildSync({entryPoints: [entry], outfile, nodePath
                 reader.check_list([local, invalid, renamed, blocked])
                 reader.click("#list button.open", 0)
                 check_reader("verified", local)
-                reader.click("#clear")
+                # Simulate missing WebCrypto in this disposable reader tab only.
+                # Reopening the same file must clear its previous preview and signer.
+                reader.evaluate("Object.defineProperty(window, 'crypto', {value: undefined, configurable: true});")
+                reader.click("#list button.open", 0)
+                check_reader("failed", local)
+                assert "WebCrypto" in reader.evaluate("return document.querySelector('#message').textContent;")
+                reader.reload()
                 check_reader("idle")
 
                 # A single multi-file choice opens its first entry in selection order.

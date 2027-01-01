@@ -10,6 +10,8 @@ export interface PageVerification {
   error?: string;
 }
 
+export const WEBCRYPTO_UNAVAILABLE = "This browser lacks the WebCrypto support needed to verify this document.";
+
 export function presentation(page: PageVerification): { color: string; label: string; explanation: string } {
   if (page.result.verdict === "INVALID") return {color: "#f44336", label: "INVALID", explanation: "The signature or expected signing key did not verify."};
   if (page.result.verdict === "AUTHENTIC" && page.byteSource === "exact-response") {
@@ -25,7 +27,9 @@ export function presentation(page: PageVerification): { color: string; label: st
   if (page.result.verdict === "CRYPTO-VALID" && page.byteSource === "exact-response") {
     return {color: "#ffeb3b", label: "CRYPTO-VALID", explanation: "The delivered bytes verify, but no expected signing key was selected."};
   }
-  return {color: "#9e9e9e", label: "UNKNOWN", explanation: page.error ?? "No verified response is available for this page."};
+  const explanation = page.result.cryptoUnavailable ? WEBCRYPTO_UNAVAILABLE
+    : page.error ?? "No verified response is available for this page.";
+  return {color: "#9e9e9e", label: "UNKNOWN", explanation};
 }
 
 // Comparing documents ignores only fragments. Never reuse a result for another URL.

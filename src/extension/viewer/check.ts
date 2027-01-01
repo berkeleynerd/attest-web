@@ -1,6 +1,7 @@
 import { verify, type VerifyOptions } from "../../verify-core/index";
 import type { Verdict } from "../../verify-core/types";
 import { RESPONSE_BYTE_LIMIT } from "../limits";
+import { WEBCRYPTO_UNAVAILABLE } from "../results";
 
 export type FileCheck =
   | { verdict: "AUTHENTIC"; signerFingerprint: string; payload: Uint8Array }
@@ -28,7 +29,8 @@ export async function checkFile(
     return { verdict: "UNKNOWN", reason: "The file size changed while reading. Select it again." };
   }
 
-  const { verdict, signerFingerprint, signerMismatch, payloadLength } = await verify(bytes, options);
+  const { verdict, signerFingerprint, signerMismatch, payloadLength, cryptoUnavailable } = await verify(bytes, options);
+  if (cryptoUnavailable) return { verdict: "UNKNOWN", reason: WEBCRYPTO_UNAVAILABLE };
   if (verdict === "AUTHENTIC") {
     const expected = options.expectedFingerprint?.replace(/\s/g, "").toUpperCase();
     if (!signerFingerprint || signerFingerprint !== expected ||

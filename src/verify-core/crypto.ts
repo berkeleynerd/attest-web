@@ -24,15 +24,21 @@ function leftPad32(mpi: Uint8Array): Uint8Array {
   return padded;
 }
 
+function requireWebCrypto(): SubtleCrypto {
+  const subtle = globalThis.crypto?.subtle;
+  if (!subtle || typeof subtle.digest !== "function" ||
+      typeof subtle.importKey !== "function" || typeof subtle.verify !== "function") {
+    throw new DOMException("WebCrypto verification unavailable", "NotSupportedError");
+  }
+  return subtle;
+}
+
 export async function reconstructAndVerify(
   payload: Uint8Array,
   sig: ParsedSignature,
   pubKeyHex: string
 ): Promise<boolean> {
-  const cryptoSubtle = globalThis.crypto?.subtle;
-  if (!cryptoSubtle) {
-    throw new Error("UNKNOWN: crypto.subtle not available");
-  }
+  const cryptoSubtle = requireWebCrypto();
 
   // Build the signed digest D
   // trailer = 0x04 0xFF || uint32be(hashedFields.length)
@@ -79,8 +85,7 @@ export async function reconstructAndVerify(
 }
 
 export async function computeHash(algo: string, data: Uint8Array): Promise<string> {
-  const cryptoSubtle = globalThis.crypto?.subtle;
-  if (!cryptoSubtle) return "";
+  const cryptoSubtle = requireWebCrypto();
   const hashBuf = await cryptoSubtle.digest(algo, new Uint8Array(data).buffer);
   return bytesToHex(new Uint8Array(hashBuf));
 }
