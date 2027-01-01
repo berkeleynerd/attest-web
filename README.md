@@ -18,14 +18,30 @@ versioning. Existing format markers do not imply a compatibility commitment.
 Only the operator can explicitly authorize a 1.0 release. Passing tests or
 completing the milestone does not authorize one.
 
-## Open a local file
+## Read local files offline
 
-After loading either extension, open its toolbar popup and select **Open a
-signed file**. In the offline reader, choose a signed `.html` or `.attest.html`
-file up to 16 MiB, including the evidence trailer. Use **Clear** to discard
-the current view. Opening a file directly in a browser tab bypasses the reader.
+After loading either extension, open its toolbar popup and select **Open
+signed files**. In the offline reader, use **Choose files** for one or more
+signed `.html` or `.attest.html` files. The limit is 16 MiB per file,
+including the evidence trailer.
 
-The reader reads the file once. It verifies the signature locally and requires
+- The reader checks the first file immediately. Select another row to read
+  that page. **Add files** appends a new batch and opens its first file. Entries with
+  the same filename remain separate, identified by their list positions.
+- Use **×** to remove an entry. Removing the current file selects the next
+  file, or the previous one if the current file was last.
+- Use **Clear list** to discard the list and the displayed page. Reloading,
+  navigating away or closing the tab does the same. Switching tabs keeps
+  the list in its original tab's memory.
+  No local server, saved file paths or extra extension permissions are needed.
+
+The reader waits to read each file until it is selected. Every visit,
+including a return to a previously checked file, starts a new check from a
+single read. Switching files immediately clears the old document and signer.
+The highlighted row shows the current selection. Each result applies only
+to that file. Opening a file directly in a browser tab bypasses the reader.
+
+The reader verifies the signature locally and requires
 the expected signing key listed under **Trust**. The extension shows the
 expected key and any verified signing key above the document. An unknown key,
 a failed signature check or a valid signature from a different key leaves the
@@ -40,9 +56,9 @@ Scripts, event handlers, forms, frames, SVG, external images, external style
 sheets and other unsupported markup block display.
 
 The extension gives the filtered content its own styles and displays it in a
-sandboxed frame with a restrictive content security policy. It never opens the
-file again or fetches a URL to display it. The signature covers the original
-bytes. The reading view can differ visually from the author's page.
+sandboxed frame with a restrictive content security policy. Display uses those
+same verified bytes without a second read or a URL fetch. The signature covers
+the original bytes. The reading view can differ visually from the author's page.
 
 ## Delivered bytes and re-fetches
 
@@ -173,8 +189,10 @@ content. It also serves identical signed bytes under stylesheet Link, Refresh,
 permissive/restrictive CSP, language/disposition, and MIME/charset headers; it
 checks actual badge colors, visible injected/suppressed CSS content, and header
 attribution across reloads/redirects. It opens the reader through the popup,
-checks both filenames, an altered document, a signed external image with zero
-requests, and clearing the view. With `SMOL_SOURCE_DIR` set, it also signs and
-opens the sample article with its numbered notes. `ATTEST_SMOKE_REPORT`
+adds files individually and together, and switches between verified, altered
+and display-blocked pages. It checks tab isolation, removal, clearing and zero requests
+for a signed external image. With `SMOL_SOURCE_DIR` set, it opens all four
+signed sample pages from one selection, checks Article 2's numbered notes,
+revisits Article 3 and verifies that reload clears the list. `ATTEST_SMOKE_REPORT`
 optionally saves JSON observations. This repository does not deploy or
 install the extension automatically.

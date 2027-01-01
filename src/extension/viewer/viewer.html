@@ -23,26 +23,35 @@
     <div class="toolbar">
       <div>
         <h1>Offline reader</h1>
-        <p id="types">Signed .html or .attest.html files up to 16 MiB</p>
+        <p id="types">Signed .html or .attest.html files up to 16 MiB each</p>
       </div>
       <div class="actions">
-        <button id="clear" hidden>Clear</button>
+        <button id="clear" hidden>Clear list</button>
         <label class="choose">
-          Choose file
-          <input id="file" type="file" accept=".html" aria-describedby="types">
+          <span id="choose-label">Choose files</span>
+          <input id="file" type="file" multiple accept=".html" autocomplete="off" aria-describedby="types">
         </label>
       </div>
     </div>
-    <section id="status" data-state="idle" role="status" aria-live="polite" aria-atomic="true">
-      <bdi id="name" hidden></bdi>
-      <h2 id="title">No file selected</h2>
-      <p id="message">Choose a file to check its signature and signer before opening it here.</p>
-      <dl>
-        <div><dt>Expected key</dt><dd id="expected"></dd></div>
-        <div id="verified-key" hidden><dt>Signing key</dt><dd id="signer"></dd></div>
-      </dl>
-    </section>
-    <div id="preview"></div>
+    <div class="workspace">
+      <aside id="shelf" aria-labelledby="list-title" hidden>
+        <h2 id="list-title">Reading list <span id="count"></span></h2>
+        <ol id="list"></ol>
+        <p>Only in this tab. Reloading clears the list.</p>
+      </aside>
+      <div class="reader">
+        <section id="status" data-state="idle" role="status" aria-live="polite" aria-atomic="true">
+          <div id="current" hidden><span id="position"></span><bdi id="name"></bdi></div>
+          <h2 id="title">No file selected</h2>
+          <p id="message">Choose one or more files. Each page is checked before it opens.</p>
+          <dl>
+            <div><dt>Expected key</dt><dd id="expected"></dd></div>
+            <div id="verified-key" hidden><dt>Signing key</dt><dd id="signer"></dd></div>
+          </dl>
+        </section>
+        <div id="preview"></div>
+      </div>
+    </div>
   </main>
 </body>
 </html>

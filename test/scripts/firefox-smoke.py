@@ -297,35 +297,54 @@ require(modules + "/esbuild").buildSync({entryPoints: [entry], outfile, nodePath
             assert result["page"]["result"]["verdict"] != "AUTHENTIC" and result["badge"] != "✓", result
             print("/attachment UNKNOWN (displayed page not replaced by the signed download)", flush=True)
 
-            def element_id(selector):
-                element = api("POST", prefix + "/element", {"using": "css selector", "value": selector})
-                return element["element-6066-11e4-a52e-4f735466cecf"]
+            def element_id(selector, index=0):
+                elements = api("POST", prefix + "/elements", {"using": "css selector", "value": selector})
+                assert index < len(elements), (selector, index, len(elements))
+                return elements[index]["element-6066-11e4-a52e-4f735466cecf"]
+
+            def click(selector, index=0):
+                api("POST", prefix + f"/element/{element_id(selector, index)}/click", {})
 
             def evaluate(script):
                 return api("POST", prefix + "/execute/sync", {"script": script, "args": []})
 
             # Open the reader via the actual popup link, then use the file input.
-            api("POST", prefix + f"/element/{element_id('a.reader')}/click", {})
+            click("a.reader")
             for _ in range(100):
                 readers = set(api("GET", prefix + "/window/handles")) - {probe_handle, page_handle}
                 if readers: break
                 time.sleep(0.05)
             assert len(readers) == 1, readers
-            api("POST", prefix + "/window", {"handle": readers.pop()})
+            reader_handle = readers.pop()
+            api("POST", prefix + "/window", {"handle": reader_handle})
             for _ in range(100):
                 if evaluate("return !!document.querySelector('#file');"): break
                 time.sleep(0.05)
 
-            def check_reader(expected, path=None, sample=False):
-                if path:
-                    api("POST", prefix + f"/element/{element_id('#file')}/value", {"text": str(path)})
-                else:
-                    api("POST", prefix + f"/element/{element_id('#clear')}/click", {})
+            def choose(*paths):
+                api("POST", prefix + f"/element/{element_id('#file')}/value", {"text": "\n".join(map(str, paths))})
+
+            def check_list(paths):
+                assert evaluate("return document.querySelector('#file').files.length;") == 0
+                labels = evaluate("return Array.from(document.querySelectorAll('#list button.open'), b => b.textContent);")
+                assert len(labels) == len(paths), (paths, labels)
+                assert all(path.name in label for path, label in zip(paths, labels)), (paths, labels)
+                assert evaluate("return document.querySelectorAll('#list button.remove').length;") == len(paths)
+
+            def check_reader(expected, path=None, sample_title=None):
+                expected_name = path.name if path else ""
                 for _ in range(100):
-                    state = evaluate("return document.querySelector('#status').dataset.state;")
-                    if state == expected: break
+                    state, name = evaluate("return [document.querySelector('#status').dataset.state, document.querySelector('#name').textContent];")
+                    if (state, name) == (expected, expected_name): break
                     time.sleep(0.05)
-                assert state == expected, (path, expected, state)
+                assert (state, name) == (expected, expected_name), (path, expected, state, name)
+                active = evaluate("""
+                    return Array.from(document.querySelectorAll('#list button.open[aria-current="true"]'), b => b.textContent);
+                """)
+                if path:
+                    assert len(active) == 1 and name in active[0], (name, active)
+                else:
+                    check_list([])
                 signer = evaluate("return document.querySelector('#signer').textContent;")
                 if state in ("verified", "blocked"):
                     assert fingerprint in "".join(signer.split()).upper(), signer
@@ -333,6 +352,7 @@ require(modules + "/esbuild").buildSync({entryPoints: [entry], outfile, nodePath
                     assert not signer, signer
                 if state == "verified":
                     frame = evaluate("""
+                        if (document.querySelectorAll('iframe').length !== 1) return null;
                         const frame = document.querySelector('iframe#document');
                         if (frame?.getAttribute('sandbox') !== '' || frame.srcdoc.includes('ATTEST EVIDENCE')) return null;
                         return frame;
@@ -343,16 +363,18 @@ require(modules + "/esbuild").buildSync({entryPoints: [entry], outfile, nodePath
                         text = evaluate("return document.body?.innerText.trim();")
                         if text: break
                         time.sleep(0.05)
-                    if sample:
-                        assert text.startswith("Article 2") and "Sample Section" in text, text
+                    if sample_title:
+                        assert text.startswith(sample_title), (sample_title, text)
                         assert not evaluate("return !!document.querySelector('a[href],input,label');")
-                        assert evaluate("return document.querySelectorAll('.note sup').length;") == 3
+                        if sample_title == "Article 2":
+                            assert "Sample Section" in text, text
+                            assert evaluate("return document.querySelectorAll('.note sup').length;") == 3
                     else:
                         assert text == "Signed page Café 日本語", text
                     api("POST", prefix + "/frame/parent", {})
                 else:
                     assert not evaluate("return !!document.querySelector('iframe');"), state
-                print("reader", path.name if path else "clear", state, flush=True)
+                print("reader", path.name if path else "empty", state, flush=True)
 
             def sign_local(name, body):
                 path = work / name
@@ -367,19 +389,60 @@ require(modules + "/esbuild").buildSync({entryPoints: [entry], outfile, nodePath
             invalid = work / "invalid.html"
             invalid.write_bytes(local.read_bytes().replace(b"Signed page", b"Forged page", 1))
             blocked = sign_local("blocked.html", paragraph + f'<img src="{origin}/reader-image">')
+            # Picking one more file appends it and opens the new selection.
+            for path, state in [(local, "verified"), (invalid, "failed"), (renamed, "verified"), (blocked, "blocked")]:
+                choose(path)
+                check_reader(state, path)
+            check_list([local, invalid, renamed, blocked])
+            click("#list button.open", 0)
             check_reader("verified", local)
-            check_reader("failed", invalid)
-            check_reader("verified", renamed)
+            click("#clear")
+            check_reader("idle")
+
+            # A single multi-file choice opens its first entry in selection order.
+            batch = [local, invalid, blocked, renamed]
+            choose(*batch)
+            check_reader("verified", local)
+            check_list(batch)
+            # A second reader tab must start empty and leave this tab alone.
+            reader_url = api("GET", prefix + "/url")
+            other = api("POST", prefix + "/window/new", {"type": "tab"})["handle"]
+            api("POST", prefix + "/window", {"handle": other})
+            api("POST", prefix + "/url", {"url": reader_url})
+            check_reader("idle")
+            api("DELETE", prefix + "/window")
+            api("POST", prefix + "/window", {"handle": reader_handle})
+            check_list(batch)
+            check_reader("verified", local)
+            for index, state in enumerate(["failed", "blocked", "verified"], start=1):
+                click("#list button.open", index)
+                check_reader(state, batch[index])
+            click("#list button.remove", 3)
             check_reader("blocked", blocked)
+            click("#list button.open", 0)
             check_reader("verified", local)
+            click("#list button.remove", 0)
+            check_reader("failed", invalid)
+            check_list([invalid, blocked])
+            click("#clear")
+            check_reader("idle")
+
             if os.environ.get("SMOL_SOURCE_DIR"):
                 smol = Path(os.environ["SMOL_SOURCE_DIR"]).resolve()
                 site = work / "sample"
                 shutil.copytree(smol / "testdata/sites/sample", site)
                 run(["go", "build", "-o", work / "smol", "."], cwd=smol)
                 run([work / "smol", "build", "--attest", tool, "--sign-key", fingerprint, site])
-                check_reader("verified", site / "public/article-2.html", sample=True)
-            check_reader("idle")
+                pages = [site / "public" / f"{slug}.html" for slug in ("article-3", "article-1", "article-2", "reference")]
+                titles = ["Article 3", "Article 1", "Article 2", "Sample Reference"]
+                choose(*pages)
+                check_reader("verified", pages[0], titles[0])
+                check_list(pages)
+                for index in (1, 2, 3, 0):
+                    click("#list button.open", index)
+                    check_reader("verified", pages[index], titles[index])
+                api("POST", prefix + "/refresh", {})
+                check_reader("idle")
             assert counts["/reader-image"] == 0, "the local reader fetched an external image"
 
             report = os.environ.get("ATTEST_SMOKE_REPORT")
