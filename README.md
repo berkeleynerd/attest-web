@@ -247,7 +247,7 @@ SMOL_SOURCE_DIR=../smol python3 test/scripts/chrome-smoke.py
 
 CI runs Firefox on Ubuntu and Chrome for Testing on macOS, with Go, GPG
 and the sibling checkouts. Each suite creates a
-disposable keyring, adds its public key only to a temporary extension copy and
+disposable keyring, adds two test public keys only to a temporary extension copy and
 serves test pages on loopback. Both check badges for HTML, XHTML, gzip, response
 headers, redirects, reloads, history and downloads. When the server delivers
 altered bytes first and signed bytes on the next request, Firefox must reject
@@ -280,7 +280,10 @@ and runs `attest verify --trusted` in an isolated public-only GPG keyring.
 Use `--browser-only` in place of `--public-key /path/to/public.asc` to skip
 the CLI comparison. Both browsers read temporary copies, check the signer and
 preview separately, reject a one-byte change, revisit the original, then check
-clearing and reload. Results print to the terminal.
+clearing and reload. Results identify files by their position in the command,
+starting at 1. A valid signature from an unexpected signer fails the trial
+and leaves the preview hidden. Diagnostics omit paths, document text, key
+material and raw command output.
 
 The script points each test browser's HTTP and HTTPS proxy at an unused
 loopback port. WebDriver stays local. Host network settings stay unchanged.

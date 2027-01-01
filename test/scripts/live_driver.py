@@ -176,11 +176,6 @@ def browser_session(browser, extension, work, *, offline=False):
             api("POST", prefix + "/window", {"handle": probe})
             api("POST", prefix + "/url", {"url": popup})
             yield api, prefix, page, probe, version
-        except Exception:
-            if not offline:
-                log.flush()
-                print((work / "driver.log").read_text(errors="replace")[-3500:])
-            raise
         finally:
             if prefix:
                 try:

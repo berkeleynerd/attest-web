@@ -1,4 +1,4 @@
-"""Live navigation and reading-list checks. Only the test copy gets a disposable key."""
+"""Live navigation and reading-list checks. Only the test copy gets disposable keys."""
 import collections
 from contextlib import ExitStack
 import gzip
@@ -15,7 +15,7 @@ import time
 
 from chrome_navigation import check_chrome
 from live_driver import ROOT, browser_session, check_popup
-from offline_checks import altered_copy, check_cli, check_pages
+from offline_checks import AcceptanceError, altered_copy, check_cli, check_pages, phase
 from reader_checks import Reader
 
 
@@ -158,22 +158,34 @@ def run_smoke(browser):
         home = work / "gpg"
         home.mkdir(mode=0o700)
         env = dict(os.environ, GNUPGHOME=str(home))
-        cleanup.callback(subprocess.run, ["gpgconf", "--kill", "all"], env=env, check=False)
+        cleanup.callback(subprocess.run, ["gpgconf", "--kill", "all"], env=env, check=False, capture_output=True)
 
-        def run(args, **kwargs):
-            return subprocess.check_output([str(arg) for arg in args], env=env, stderr=subprocess.PIPE, **kwargs)
+        def run(label, args, **kwargs):
+            with phase(label):
+                return subprocess.check_output([str(arg) for arg in args], env=env, stderr=subprocess.PIPE, **kwargs)
+
+        def make_signer(email):
+            run("Creating a disposable GPG key", [
+                "gpg", "--batch", "--pinentry-mode", "loopback", "--passphrase", "",
+                "--quick-generate-key", f"Browser Test <{email}>", "ed25519", "sign", "1d"])
+            records = run("Reading the test public key", [
+                "gpg", "--batch", "--with-colons", "--with-key-data", "--list-keys", f"<{email}>"])
+            fields = [line.split(":") for line in records.decode(errors="replace").splitlines()]
+            key = next((row[9] for row in fields if row[0] == "fpr" and len(row) > 9), "")
+            point = next((row[3] for row in fields if row[:2] == ["pkd", "1"] and len(row) > 3), "")
+            if not re.fullmatch("[0-9A-F]{40}", key) or not re.fullmatch("40[0-9A-Fa-f]{64}", point):
+                raise AcceptanceError("Could not read the disposable signing key")
+            return key, point[2:]
 
         tool = work / "attest"
-        run(["go", "build", "-o", tool, "."], cwd=source)
-        run(["gpg", "--batch", "--pinentry-mode", "loopback", "--passphrase", "", "--quick-generate-key", "Browser Test <browser@example.invalid>", "ed25519", "sign", "1d"])
-        fields = [line.split(":") for line in run(["gpg", "--batch", "--with-colons", "--with-key-data", "--list-keys"]).decode().splitlines()]
-        fingerprint = next(line[9] for line in fields if line[0] == "fpr")
-        point = next(line[3] for line in fields if line[:2] == ["pkd", "1"])
-        assert re.fullmatch("40[0-9A-Fa-f]{64}", point)
+        run("Building attest", ["go", "build", "-o", tool, "."], cwd=source)
+        fingerprint, point = make_signer("browser@example.invalid")
+        other_fingerprint, other_point = make_signer("other@example.invalid")
+        known_keys = {fingerprint: point, other_fingerprint: other_point}
         payload = '<!DOCTYPE html>\n<html xmlns="http://www.w3.org/1999/xhtml" lang="en"><head><meta charset="utf-8" /><title>Browser Test</title><style>/*<![CDATA[*/p::before{content:"A & B < C"}/*]]>*/</style></head><body><p>Signed page Café 日本語</p></body></html>\n'.encode()
         input_file, signed_file = work / "input.html", work / "signed.html"
         input_file.write_bytes(payload)
-        run([tool, "sign", "-k", fingerprint, "-o", signed_file, input_file])
+        run("Signing the navigation page", [tool, "sign", "-k", fingerprint, "-o", signed_file, input_file])
         signed = signed_file.read_bytes()
         altered = signed.replace(b"Signed page", b"Forged page", 1)
 
@@ -200,7 +212,7 @@ def run_smoke(browser):
             background.write_text(background_text.replace('const delivered = new DeliveredPages(results, badge);', 'const delivered = new DeliveredPages(results, badge);' + trace))
         (sources / "verify-core/trust.ts").write_text(
             f'export const EXPECTED_FINGERPRINT = "{fingerprint}";\n'
-            f'export const TRUSTED_KEYS: Record<string,string> = {json.dumps({fingerprint: point[2:]})};\n'
+            f'export const TRUSTED_KEYS: Record<string,string> = {json.dumps(known_keys)};\n'
         )
         build = """
 const [modules, entry, outfile] = process.argv.slice(1);
@@ -208,8 +220,9 @@ require(modules + "/esbuild").buildSync({entryPoints: [entry], outfile, nodePath
                                         bundle: true, format: "iife", target: "es2022"});
 """
         for entry in ("background", "viewer/viewer"):
-            run(["node", "-e", build, ROOT / "node_modules",
-                 sources / f"extension/{entry}.ts", extension / f"{entry}.js"])
+            run("Building the test extension", [
+                "node", "-e", build, ROOT / "node_modules",
+                sources / f"extension/{entry}.ts", extension / f"{entry}.js"])
 
         counts = collections.Counter()
         mode = {"reload": signed, "headers": [], "waiting": threading.Event(), "release": threading.Event()}
@@ -299,10 +312,10 @@ require(modules + "/esbuild").buildSync({entryPoints: [entry], outfile, nodePath
                 def check_reader(state, path=None, title=None):
                     reader.check(state, fingerprint, path, sample_title=title, fixture=True)
 
-                def sign_local(name, body):
+                def sign_local(name, body, key=fingerprint):
                     path = work / name
                     input_file.write_text(f'<!DOCTYPE html><html><head><meta charset="utf-8"></head><body>{body}</body></html>', encoding="utf-8")
-                    run([tool, "sign", "-k", fingerprint, "-o", path, input_file])
+                    run("Signing a reader page", [tool, "sign", "-k", key, "-o", path, input_file])
                     return path
 
                 paragraph = "<p>Signed page Café 日本語</p>"
@@ -422,6 +435,25 @@ require(modules + "/esbuild").buildSync({entryPoints: [entry], outfile, nodePath
 
                 reader.choose(preformatted)
                 reader.check("verified", fingerprint, preformatted, inspect_preview=check_preformatted)
+
+                # A valid signature from another known key must clear the previous preview.
+                unexpected = sign_local("unexpected.html", paragraph, other_fingerprint)
+                reader.choose(unexpected)
+                try:
+                    reader.check(None, fingerprint, unexpected)
+                except AcceptanceError as exc:
+                    diagnostic = str(exc)
+                else:
+                    raise AssertionError("Reader accepted an unexpected signer")
+                assert "valid signature from an unexpected signer" in diagnostic, "Wrong signer diagnostic"
+                assert all(key not in "".join(diagnostic.split()).upper() for key in known_keys), "Diagnostic exposed signer"
+                assert "Signed page" not in diagnostic, "Diagnostic exposed page content"
+                assert reader.evaluate("return document.querySelector('#status').dataset.state;") == "failed"
+                assert reader.evaluate("return document.querySelector('#message').textContent;") == (
+                    "The signature is valid, but the signing key differs from the expected key.")
+                signer = reader.evaluate("return document.querySelector('#signer').textContent;")
+                assert "".join(signer.split()).upper() == other_fingerprint, "Incorrect signer shown"
+                assert not reader.evaluate("return !!document.querySelector('iframe');"), "Unexpected preview"
                 reader.click("#clear")
                 check_reader("idle")
 
@@ -429,12 +461,12 @@ require(modules + "/esbuild").buildSync({entryPoints: [entry], outfile, nodePath
                     smol = Path(os.environ["SMOL_SOURCE_DIR"]).resolve()
                     site = work / "sample"
                     shutil.copytree(smol / "testdata/sites/sample", site)
-                    run(["go", "build", "-o", work / "smol", "."], cwd=smol)
-                    run([work / "smol", "build", "--attest", tool, "--sign-key", fingerprint, site])
+                    run("Building smol", ["go", "build", "-o", work / "smol", "."], cwd=smol)
+                    run("Signing the smol sample", [work / "smol", "build", "--attest", tool, "--sign-key", fingerprint, site])
                     pages = [site / "public" / f"{slug}.html" for slug in ("article-3", "article-1", "article-2", "reference")]
                     titles = ["Article 3", "Article 1", "Article 2", "Sample Reference"]
                     changed = altered_copy(pages[0], work)
-                    public_key = run(["gpg", "--batch", "--export", fingerprint])
+                    public_key = run("Exporting the test public key", ["gpg", "--batch", "--export", fingerprint])
                     assert check_cli(tool, public_key, fingerprint, pages, changed)
                     assert check_pages(reader, fingerprint, pages, changed, titles)
                 assert counts["/reader-image"] == 0, "the local reader fetched an external image"

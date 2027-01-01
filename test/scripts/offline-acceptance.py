@@ -9,7 +9,7 @@ import sys
 import tempfile
 
 from live_driver import ROOT, browser_session
-from offline_checks import altered_copy, check_cli, check_pages
+from offline_checks import AcceptanceError, altered_copy, check_cli, check_pages, phase
 from reader_checks import Reader
 
 
@@ -24,41 +24,49 @@ def main():
     fingerprint = "".join(args.fingerprint.split()).upper()
     if not re.fullmatch("[0-9A-F]{40}", fingerprint):
         parser.error("expected a full 40-hex-digit signing fingerprint")
-    if len({p.resolve() for p in args.files}) < 2:
-        parser.error("provide at least two different signed files")
     if not __debug__:
         parser.error("checks require Python assertions")
 
     with tempfile.TemporaryDirectory(prefix="attest-offline-") as temp:
         work = Path(temp).resolve()
         pages = []
-        for index, path in enumerate(args.files):
-            if (not path.is_file() or path.suffix.lower() != ".html" or
-                    not 0 < path.stat().st_size <= 16 * 1024 * 1024 or
-                    "\n" in path.name or "\r" in path.name):
-                parser.error("expected nonempty .html files up to 16 MiB with single-line names")
-            copy = work / str(index) / path.name
-            copy.parent.mkdir()
-            copy.write_bytes(path.read_bytes())
-            pages.append(copy)
-        altered = altered_copy(pages[0], work)
+        selected = set()
+        for index, path in enumerate(args.files, 1):
+            with phase(f"read page {index}"):
+                selected.add(path.resolve(strict=True))
+                if (not path.is_file() or path.suffix.lower() != ".html" or
+                        not 0 < path.stat().st_size <= 16 * 1024 * 1024 or
+                        "\n" in path.name or "\r" in path.name):
+                    raise AcceptanceError("expected a nonempty .html file up to 16 MiB with a single-line name")
+                copy = work / str(index) / path.name
+                copy.parent.mkdir()
+                copy.write_bytes(path.read_bytes())
+                pages.append(copy)
+        if len(selected) < 2:
+            parser.error("provide at least two different signed files")
+        with phase("prepare altered copy"):
+            altered = altered_copy(pages[0], work)
         ok = True
         if args.browser_only:
             print("Browser-only run. CLI verification skipped.")
         else:
             source = os.environ.get("ATTEST_SOURCE_DIR", ROOT.parent / "attest")
             tool = work / "attest"
-            subprocess.run(["go", "build", "-o", tool, "."], cwd=source, check=True,
-                           env=dict(os.environ, GOPROXY="off", GOTOOLCHAIN="local"))
-            ok = check_cli(tool, args.public_key.read_bytes(), fingerprint, pages, altered)
+            with phase("read public certificate"):
+                public_key = args.public_key.read_bytes()
+            with phase("build attest offline (check Go, cached modules and ATTEST_SOURCE_DIR)"):
+                subprocess.run(["go", "build", "-o", tool, "."], cwd=source, check=True, capture_output=True,
+                               env=dict(os.environ, GOPROXY="off", GOTOOLCHAIN="local"))
+            with phase("CLI verification"):
+                ok = check_cli(tool, public_key, fingerprint, pages, altered)
 
         for browser, folder in (("firefox", "dist-firefox"), ("chrome", "dist")):
             profile = work / browser
             profile.mkdir()
             try:
-                with browser_session(browser, ROOT / folder, profile, offline=True) as session:
+                with phase("start reader and run checks"), browser_session(browser, ROOT / folder, profile, offline=True) as session:
                     ok &= check_pages(Reader(session), fingerprint, pages, altered)
-            except (AssertionError, OSError, RuntimeError, KeyError) as exc:
+            except AcceptanceError as exc:
                 print(browser, "check failed", exc, file=sys.stderr)
                 ok = False
         if not ok:
@@ -67,4 +75,8 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    try:
+        with phase("offline acceptance"):
+            main()
+    except AcceptanceError as exc:
+        raise SystemExit(str(exc)) from None

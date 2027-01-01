@@ -1,6 +1,7 @@
 """Drive the real popup and file input in either browser. No page content in reports."""
 import hashlib
 import time
+from offline_checks import AcceptanceError
 
 
 class Reader:
@@ -46,7 +47,8 @@ class Reader:
     def check_list(self, paths):
         assert self.evaluate("return document.querySelector('#file').files.length;") == 0
         labels = self.evaluate("return Array.from(document.querySelectorAll('#list button.open bdi'), b => b.textContent);")
-        assert labels == [p.name for p in paths], labels
+        if labels != [p.name for p in paths]:
+            raise AcceptanceError("reading list order or labels differ")
         assert self.evaluate("return document.querySelectorAll('#list button.remove').length;") == len(paths)
 
     def check_second_tab(self, fingerprint):
@@ -70,24 +72,34 @@ class Reader:
             if shown == name and state != "checking":
                 break
             time.sleep(0.05)
-        assert shown == name and state in ("idle", "verified", "blocked", "failed"), (name, state)
-        assert expected is None or state == expected, (name, expected, state, self.evaluate(
-            "return document.querySelector('#message').textContent;"))
+        if shown != name or state not in ("idle", "verified", "blocked", "failed"):
+            raise AcceptanceError("reader did not finish checking the selected file")
         active = self.evaluate("""
             return Array.from(document.querySelectorAll('#list button.open[aria-current="true"] bdi'), b => b.textContent);
         """)
         if path:
-            assert active == [name], active
+            if active != [name]:
+                raise AcceptanceError("wrong reading list entry selected")
         else:
             self.check_list([])
         key = self.evaluate("return document.querySelector('#expected').textContent;")
-        assert "".join(key.split()).upper() == fingerprint, "Configured signing fingerprint differs"
-        signer = self.evaluate("return document.querySelector('#signer').textContent;")
+        if "".join(key.split()).upper() != fingerprint:
+            raise AcceptanceError("configured signing fingerprint differs from the expected key")
+        signer = "".join(self.evaluate("return document.querySelector('#signer').textContent;").split()).upper()
+        if state != "verified" and self.evaluate("return !!document.querySelector('iframe');"):
+            raise AcceptanceError("preview visible without display approval")
         if state in ("verified", "blocked"):
-            assert "".join(signer.split()).upper() == fingerprint, signer
-        else:
-            assert not signer, signer
-        observation = {"name": name, "state": state, "signer": "".join(signer.split()).upper()}
+            if signer != fingerprint:
+                raise AcceptanceError("reader did not confirm the expected signer")
+        elif signer:
+            if (state == "failed" and signer != fingerprint and
+                    self.evaluate("return document.querySelector('#message').textContent;") ==
+                    "The signature is valid, but the signing key differs from the expected key."):
+                raise AcceptanceError("valid signature from an unexpected signer")
+            raise AcceptanceError("expected no signer for this result")
+        if expected is not None and state != expected:
+            raise AcceptanceError(f"expected reader state {expected}, got {state}")
+        observation = {"state": state}
         if state == "verified":
             frame = self.evaluate("""
                 if (document.querySelectorAll('iframe').length !== 1) return null;
@@ -95,7 +107,8 @@ class Reader:
                 if (frame?.getAttribute('sandbox') !== '' || frame.srcdoc.includes('<!--ATTEST EVIDENCE')) return null;
                 return frame;
             """)
-            assert frame, "Expected one sandboxed document without its evidence trailer"
+            if not frame:
+                raise AcceptanceError("expected one sandboxed preview without its evidence trailer")
             self.call("POST", "/frame", {"id": frame})
             try:
                 for _ in range(100):
@@ -106,9 +119,11 @@ class Reader:
                     if text:
                         break
                     time.sleep(0.05)
-                assert text, "No readable text in preview"
+                if not text:
+                    raise AcceptanceError("no readable text in preview")
                 assert not self.evaluate("return !!document.querySelector('a[href],input,label,script,form,iframe,details,summary');")
-                assert self.evaluate("return Array.from(document.images).every(i => i.complete && i.naturalWidth > 0);"), "Missing image"
+                if not self.evaluate("return Array.from(document.images).every(i => i.complete && i.naturalWidth > 0);"):
+                    raise AcceptanceError("missing image in preview")
                 if sample_title:
                     assert text.startswith(sample_title), sample_title
                     if sample_title == "Article 2":
@@ -121,7 +136,4 @@ class Reader:
                 observation.update(characters=len(text), text_hash=hashlib.sha256(text.encode()).hexdigest())
             finally:
                 self.call("POST", "/frame/parent", {})
-        else:
-            assert not self.evaluate("return !!document.querySelector('iframe');"), state
-        print("reader", name or "empty", state, observation["signer"], flush=True)
         return observation
