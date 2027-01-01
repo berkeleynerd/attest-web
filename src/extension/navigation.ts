@@ -50,6 +50,8 @@ export class DeliveredPages {
       return;
     }
     capture.committed = true;
+    // Only a committed document can have a visible check in progress.
+    if (!capture.page) capture.token = this.begin(tabId, url, true);
     this.publish(tabId, capture);
   }
 
@@ -86,9 +88,9 @@ export class DeliveredPages {
     this.results.remove(tabId);
   }
 
-  private begin(tabId: number, url: string): object {
-    const token = this.results.begin(tabId, url);
-    this.changed(tabId, {url, byteSource: "unavailable", result: {verdict: "UNKNOWN"}});
+  private begin(tabId: number, url: string, pending = false): object {
+    const token = this.results.begin(tabId, url, pending);
+    this.changed(tabId, this.results.get(tabId, url)!);
     return token;
   }
 

@@ -14,7 +14,7 @@ def check_chrome(api, prefix, page_handle, probe_handle, origin, counts, mode,
         post("/window", {"handle": handle})
 
     # The popup probe can query the installed extension's actual worker and badge.
-    # Wait for a final result even for UNKNOWN, which is also the pending verdict.
+    # Wait for a final result even for UNKNOWN.
     probe = """
         const [url, done] = arguments;
         (async () => {
@@ -83,6 +83,16 @@ def check_chrome(api, prefix, page_handle, probe_handle, origin, counts, mode,
     visit("/alternate")
     check_popup(api, prefix, origin + "/alternate", "RE-FETCH VERIFIED", "refetch", fingerprint)
     assert counts["/alternate"] == 2, counts
+    # Hold only the re-fetch until the open popup has shown its pending state.
+    focus(page_handle)
+    post("/url", {"url": origin + "/delayed"})
+    focus(probe_handle)
+    try:
+        assert mode["waiting"].wait(5), "re-fetch did not start"
+        check_popup(api, prefix, origin + "/delayed", "RE-FETCH VERIFIED", "refetch", fingerprint, delayed=True)
+        assert counts["/delayed"] == 2 and counts["/release-delayed"] == 1, counts
+    finally:
+        mode["release"].set()
     visit("/appended", "UNKNOWN")
     visit("/plain", "UNKNOWN")
     visit("/reload")

@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import socket
 import subprocess
 import time
@@ -16,10 +17,22 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def check_popup(api, prefix, url, label, source, fingerprint=None):
+def check_contrast(view):
+    def luminance(color):
+        rgb = re.fullmatch(r"rgb\((\d+), (\d+), (\d+)\)", color)
+        assert rgb, f"Expected an opaque popup color, got {color}"
+        channels = (int(v) / 255 for v in rgb.groups())
+        linear = (v / 12.92 if v <= 0.04045 else ((v + 0.055) / 1.055) ** 2.4 for v in channels)
+        return sum(v * weight for v, weight in zip(linear, (0.2126, 0.7152, 0.0722)))
+
+    dark, light = sorted(map(luminance, view["colors"]))
+    assert (light + 0.05) / (dark + 0.05) >= 4.5, view
+
+
+def check_popup(api, prefix, url, label, source, fingerprint=None, *, delayed=False):
     """Load the packaged popup with the fixture tab active. None selects the probe itself."""
     script = """
-        const [url, done] = arguments;
+        const [url, delayed, done] = arguments;
         const ext = typeof browser === "undefined" ? chrome : browser;
         (async () => {
             const probe = await ext.tabs.getCurrent();
@@ -34,18 +47,35 @@ def check_popup(api, prefix, url, label, source, fingerprint=None):
                     document.body.append(frame);
                 });
                 const app = frame.contentDocument.querySelector("#app");
-                if (app.textContent === "Verifying...") {
-                    await new Promise(resolve => new MutationObserver(resolve).observe(app, {childList: true}));
+                function read() {
+                    const heading = app.querySelector(".verdict");
+                    const style = frame.contentWindow.getComputedStyle(heading);
+                    return {label: heading.innerText, text: app.innerText, colors: [style.color, style.backgroundColor]};
                 }
-                return {label: app.querySelector(".verdict")?.innerText, text: app.innerText, url: target.url};
+                const changed = () => new Promise(resolve => {
+                    const observer = new MutationObserver(() => { observer.disconnect(); resolve(); });
+                    observer.observe(app, {childList: true, subtree: true, characterData: true});
+                });
+                if (app.textContent === "Verifying...") await changed();
+                const pending = delayed ? read() : null;
+                if (delayed) {
+                    await fetch(new URL("/release-delayed", url));
+                    while (read().label === "CHECKING") await changed();
+                }
+                return {...read(), pending, url: target.url};
             } finally {
                 frame.remove();
                 await ext.tabs.update(probe.id, {active: true});
             }
         })().then(done, error => done({error: String(error)}));
     """
-    result = api("POST", prefix + "/execute/async", {"script": script, "args": [url]})
+    result = api("POST", prefix + "/execute/async", {"script": script, "args": [url, delayed]})
     assert result.get("label") == label, result
+    check_contrast(result)
+    if delayed:
+        pending = result["pending"]
+        assert pending["label"] == "CHECKING" and "Verified signing key:" not in pending["text"], pending
+        check_contrast(pending)
     assert f"Checked: {source} of {result['url']}" in result["text"], result
     if fingerprint:
         assert "Verified signing key: " + fingerprint in result["text"], result

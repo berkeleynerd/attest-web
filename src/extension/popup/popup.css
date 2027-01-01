@@ -4,6 +4,7 @@ body {
   margin: 0;
   padding: 16px;
   color: #333;
+  background: white;
 }
 
 #app {
@@ -33,24 +34,8 @@ body {
   text-align: center;
   padding: 12px;
   border-radius: 6px;
-  color: white;
-}
-
-.verdict.AUTHENTIC {
-  background-color: #4caf50;
-}
-
-.verdict.CRYPTO-VALID {
-  background-color: #ffeb3b;
-  color: #333;
-}
-
-.verdict.INVALID {
-  background-color: #f44336;
-}
-
-.verdict.UNKNOWN {
-  background-color: #9e9e9e;
+  color: #101010;
+  background: #eee;
 }
 
 .copy {

@@ -43,14 +43,22 @@ test("Chrome cancels obsolete reads and cannot attribute errors or partial bytes
   onUpdated.fire(1, {status: "complete"}, {url: "chrome-extension://test/viewer/viewer.html"});
   await settle();
   assert.equal(requests.length, 0, "the offline reader must not trigger a re-fetch");
+  onUpdated.fire(1, {status: "loading"}, {url});
+  const initial = query(1, url);
+  assert.ok(initial.pending && initial.checkId);
+  onUpdated.fire(1, {status: "complete"}, {url});
+  assert.equal(query(1, url).checkId, initial.checkId);
   for (const change of [{status: "loading"}, {url}, {status: "complete"}]) {
     onUpdated.fire(1, {status: "complete"}, {url});
     await settle();
     const pending = requests.at(-1)!;
+    const current = query(1, url);
+    assert.ok(current.pending && current.checkId);
     onUpdated.fire(1, change, {url});
     await settle();
     assert.equal(pending.signal.aborted, true);
     assert.equal(pending.cancelled, true);
+    assert.notEqual(query(1, url).checkId, current.checkId);
     assert.equal(query(1, url).byteSource, "unavailable");
     assert.equal(query(1, url).result.verdict, "UNKNOWN");
     assert.equal(query(1, url).error, undefined, "an old rejection must not overwrite the new navigation");
@@ -69,6 +77,7 @@ test("Chrome cancels obsolete reads and cannot attribute errors or partial bytes
   onUpdated.fire(1, {status: "complete"}, {url: url + "/oversized"});
   await settle();
   const oversized = query(1, url + "/oversized");
+  assert.ok(!oversized.pending);
   assert.equal(oversized.result.verdict, "UNKNOWN");
   assert.equal(oversized.byteSource, "unavailable");
   assert.match(oversized.error!, /could not be verified/);

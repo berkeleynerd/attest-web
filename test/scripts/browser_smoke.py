@@ -81,6 +81,7 @@ def check_firefox(api, prefix, page_handle, probe_handle, origin, counts, mode,
     check_popup(api, prefix, origin + "/reload", "AUTHENTIC", "exact-response", fingerprint)
     mode["headers"] = [("Link", '</unsigned.css>; rel="stylesheet"')]
     check("/reload", "AUTHENTIC", green=False)
+    check_popup(api, prefix, origin + "/reload", "BODY VERIFIED", "exact-response", fingerprint)
     mode["headers"] = []
     check("/reload", "AUTHENTIC")
     mode["reload"] = altered
@@ -198,7 +199,7 @@ require(modules + "/esbuild").buildSync({entryPoints: [entry], outfile, nodePath
                  sources / f"extension/{entry}.ts", extension / f"{entry}.js"])
 
         counts = collections.Counter()
-        mode = {"reload": signed, "headers": []}
+        mode = {"reload": signed, "headers": [], "waiting": threading.Event(), "release": threading.Event()}
         observations = []
         header_cases = {
             "/header-link": [("Link", '</unsigned.css>; rel="stylesheet"')],
@@ -219,6 +220,16 @@ require(modules + "/esbuild").buildSync({entryPoints: [entry], outfile, nodePath
         class Handler(http.server.BaseHTTPRequestHandler):
             def do_GET(self):
                 counts[self.path] += 1
+                if self.path == "/delayed" and counts[self.path] == 2:
+                    mode["waiting"].set()
+                    if not mode["release"].wait(15):
+                        self.send_error(504)
+                        return
+                if self.path == "/release-delayed":
+                    mode["release"].set()
+                    self.send_response(204)
+                    self.end_headers()
+                    return
                 if self.path in ["/redirect", "/redirect-unsupported", "/redirect-to-unsupported"]:
                     self.send_response(302)
                     self.send_header("Location", "/header-link" if self.path == "/redirect-to-unsupported" else "/signed")

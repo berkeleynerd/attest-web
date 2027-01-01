@@ -100,8 +100,11 @@ test("a completed stream authenticates only after its top-level navigation commi
     if (completeFirst) delivered.complete(1, capture, authentic);
     assert.notEqual(results.get(1, url)?.result.verdict, "AUTHENTIC");
     delivered.commit(1, url, 12);
+    const committed = results.get(1, url)!;
+    assert.equal(presentation(committed).label, completeFirst ? "AUTHENTIC" : "CHECKING");
     if (!completeFirst) delivered.complete(1, capture, authentic);
     assert.equal(results.get(1, url)?.result.verdict, "AUTHENTIC");
+    assert.equal(results.get(1, url)?.checkId, committed.checkId);
   }
 });
 
@@ -145,6 +148,7 @@ test("downloads, BFCache restores, redirects, and stale same-URL verifications c
   assert.notEqual(results.get(1, url)?.result.verdict, "AUTHENTIC");
   delivered.navigate(1, url, 20);
   delivered.commit(1, url, 21); // BFCache: committed page without a response.
+  assert.equal(presentation(results.get(1, url)!).label, "UNKNOWN");
   delivered.complete(1, old, authentic);
   assert.notEqual(results.get(1, url)?.result.verdict, "AUTHENTIC");
   const redirected = delivered.capture(1, url, 22)!;

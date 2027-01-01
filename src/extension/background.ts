@@ -16,12 +16,14 @@ const action = chrome.action ?? chrome.browserAction;
 function badge(tabId: number, page: PageVerification): void {
   const view = presentation(page);
   void action.setBadgeBackgroundColor({tabId, color: view.color});
-  void action.setBadgeText({tabId, text: view.label === "AUTHENTIC" ? "✓" : view.label === "UNKNOWN" ? "?" : "!"});
+  void action.setBadgeText({tabId, text: page.pending ? "…" : view.label === "AUTHENTIC" ? "✓" : view.label === "UNKNOWN" ? "?" : "!"});
 }
-function begin(tabId: number, url: string): object {
+const loading = new Map<number, {url: string; token: object}>();
+function begin(tabId: number, url: string, pending: boolean): object {
   refetches.cancel(tabId);
-  const token = results.begin(tabId, url);
-  badge(tabId, {url, byteSource: "unavailable", result: {verdict: "UNKNOWN"}});
+  loading.delete(tabId);
+  const token = results.begin(tabId, url, pending);
+  badge(tabId, results.get(tabId, url)!);
   return token;
 }
 function finish(tabId: number, token: object, page: PageVerification): void {
@@ -89,12 +91,19 @@ chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
   if (exactCapture) return; // Firefox attribution follows webNavigation, not stale tab metadata.
   const url = tab.url;
   if (!url || !/^https?:/.test(url)) {
-    if (change.url || change.status) { delivered.remove(tabId); begin(tabId, url ?? "about:blank"); }
+    if (change.url || change.status) { delivered.remove(tabId); begin(tabId, url ?? "about:blank", false); }
     return;
   }
-  if (change.status === "loading" || change.url) begin(tabId, url);
+  if (change.status === "loading" || (change.url && tab.status === "loading")) {
+    const token = begin(tabId, url, true);
+    loading.set(tabId, {url, token});
+    return;
+  }
+  if (change.url && !change.status) begin(tabId, url, false);
   if (change.status !== "complete") return;
-  const token = begin(tabId, url);
+  const started = loading.get(tabId);
+  loading.delete(tabId);
+  const token = started?.url === url ? started.token : begin(tabId, url, true);
   void (async () => {
     try {
       const bytes = await refetches.read(tabId, url);
@@ -106,6 +115,7 @@ chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
   })();
 });
 chrome.tabs.onRemoved.addListener((tabId) => {
+  loading.delete(tabId);
   refetches.cancel(tabId);
   delivered.remove(tabId);
   for (const [id, response] of responses) if (response.tabId === tabId) responses.delete(id);

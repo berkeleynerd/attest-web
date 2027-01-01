@@ -6,6 +6,8 @@ export interface PageVerification {
   url: string;
   byteSource: ByteSource;
   result: VerifyResult;
+  pending?: boolean;
+  checkId?: string;
   responsePolicy?: ResponsePolicy;
   error?: string;
 }
@@ -13,6 +15,7 @@ export interface PageVerification {
 export const WEBCRYPTO_UNAVAILABLE = "This browser lacks the WebCrypto support needed to verify this document.";
 
 export function presentation(page: PageVerification): { color: string; label: string; explanation: string } {
+  if (page.pending) return {color: "#c9e5ff", label: "CHECKING", explanation: "Verification is still in progress."};
   if (page.result.verdict === "INVALID") return {color: "#f44336", label: "INVALID", explanation: "The signature or expected signing key did not verify."};
   if (page.result.verdict === "AUTHENTIC" && page.byteSource === "exact-response") {
     if (page.responsePolicy?.allowed !== true) {
@@ -41,14 +44,23 @@ export function documentURL(url: string): string {
 
 export class Results {
   private current = new Map<number, {token: object; page: PageVerification}>();
-  begin(tabId: number, url: string): object {
+  begin(tabId: number, url: string, pending = false): object {
     const token = {};
-    this.current.set(tabId, {token, page: {url, byteSource: "unavailable", result: {verdict: "UNKNOWN"}}});
+    // A popup needs a serializable identity even across same-URL reloads
+    // and extension worker restarts. The local token still guards writes.
+    const page: PageVerification = {url, byteSource: "unavailable", result: {verdict: "UNKNOWN"}};
+    if (pending) {
+      page.pending = true;
+      page.checkId = crypto.randomUUID();
+    }
+    this.current.set(tabId, {token, page});
     return token;
   }
   finish(tabId: number, token: object, page: PageVerification): boolean {
-    if (this.current.get(tabId)?.token !== token) return false;
-    this.current.set(tabId, {token, page});
+    const current = this.current.get(tabId);
+    if (current?.token !== token) return false;
+    const {checkId} = current.page;
+    this.current.set(tabId, {token, page: checkId ? {...page, checkId} : page});
     return true;
   }
   get(tabId: number, url: string): PageVerification | undefined {
