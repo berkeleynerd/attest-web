@@ -77,9 +77,18 @@ The reading list lasts only for the current tab. Prepare a backup so you can
 verify and read pages on another device without internet access.
 
 - Back up the signed HTML files on a separate device.
-- Save a trusted [build for your browser](#build-and-test) and its loading instructions.
+- Save the entire [built folder](#build-and-test) for your browser (`dist-firefox/` or `dist/`) and a copy of these instructions. The manifest alone is insufficient.
 - Check the [built-in signing fingerprint](#trust) against an independent record.
 - Try **Open signed files** offline in a fresh profile and again after a browser restart.
+
+### Reopen a temporary Firefox reader
+
+Firefox removes a [temporary add-on](https://extensionworkshop.com/documentation/develop/temporary-installation-in-firefox/) when it restarts. Repeat these steps after every restart, even offline.
+
+1. Open `about:debugging` and select **This Firefox**.
+2. Choose **Load Temporary Add-on** and select `manifest.json` inside your saved `dist-firefox/` folder.
+3. Open **Attested Web** from the extensions menu, select **Open signed files**, and check the expected fingerprint against your record.
+4. Choose your saved HTML files again and check the result before reading.
 
 ## Delivered bytes and re-fetches
 
@@ -183,8 +192,8 @@ npm run build
 ```
 
 Builds are written to `dist/` (Chrome MV3) and `dist-firefox/` (Firefox MV2).
-Load `dist/` unpacked in `chrome://extensions`, or load
-`dist-firefox/manifest.json` temporarily in Firefox's `about:debugging`.
+Load `dist/` unpacked in `chrome://extensions`. For Firefox, follow the
+[temporary loading steps](#reopen-a-temporary-firefox-reader) now and after each restart.
 The local reader needs no additional browser permissions.
 Firefox requests `webRequest`, `webRequestBlocking`, `webNavigation`, and host
 access to capture responses and associate them with navigation. Chrome uses
