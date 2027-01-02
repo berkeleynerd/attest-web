@@ -39,13 +39,13 @@ class Reader:
         if selector.startswith("#list ") or selector == "#clear":
             if self.evaluate("return document.querySelector('#toggle').getAttribute('aria-expanded') === 'false'"):
                 self.click("#toggle")
-                # Let the browser present the list before sending a pointer action
-                # to a position previously occupied by the sandboxed frame.
-                self.call("POST", "/execute/async", {"script": """
-                    const done = arguments[0];
-                    requestAnimationFrame(() => requestAnimationFrame(() => done(true)));
-                """, "args": []})
         self.call("POST", f"/element/{self.element(selector, index)}/click", {})
+        if selector == "#toggle":
+            # Wait for the list to replace the frame before the next pointer action.
+            self.call("POST", "/execute/async", {"script": """
+                const done = arguments[0];
+                requestAnimationFrame(() => requestAnimationFrame(() => done(true)));
+            """, "args": []})
 
     def evaluate(self, script):
         return self.call("POST", "/execute/sync", {"script": script, "args": []})
@@ -102,8 +102,7 @@ class Reader:
                 raise AcceptanceError("reader did not confirm the expected signer")
         elif signer:
             if (state == "failed" and signer != fingerprint and
-                    self.evaluate("return document.querySelector('#message').textContent;") ==
-                    "The signature is valid, but the signing key differs from the expected key."):
+                    self.evaluate("return document.querySelector('#title').textContent;") == "Different signer"):
                 raise AcceptanceError("valid signature from an unexpected signer")
             raise AcceptanceError("expected no signer for this result")
         if expected is not None and state != expected:

@@ -14,6 +14,8 @@ const header = `<!doctype html><html><head>
 <style>
   body { margin: auto; padding: 2rem 5%; max-width: 68ch; color: #192f37; background: white;
          font: 1.125rem/1.65 Georgia, serif; overflow-wrap: anywhere }
+  :root { color-scheme: light dark }
+  body:focus-visible { outline: 2px solid currentColor; outline-offset: -3px }
   h1,h2,h3,h4,h5,h6 { line-height: 1.2 }
   body > :first-child { margin-top: 0 }
   @media (prefers-color-scheme: dark) {
@@ -157,6 +159,9 @@ export function readingView(payload: Uint8Array): View {
     for (const attr of root.attrs) {
       if (!body.attrs.some(a => a.name === attr.name)) body.attrs.push(attr);
     }
+    // Only the reader sets focus order, after removing author attributes.
+    // This lets Tab and Page Down reach passive text in both browser engines.
+    body.attrs.push({name: "tabindex", value: "0"});
     return { allowed: true, srcdoc: header + serializeOuter(body) + "</html>" };
   } catch {
     return { allowed: false, reason: "This page contains markup or resources outside the offline reading policy." };

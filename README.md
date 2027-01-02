@@ -35,6 +35,9 @@ including the evidence trailer.
 - The reader checks the first file immediately. Select another row to read
   that page. **Add files** appends a new batch and opens its first file. Entries with
   the same filename remain separate, identified by their list positions.
+- From the file picker, press Tab to reach a verified document. Page Down
+  scrolls the article. Shift+Tab returns to the picker. Opening **Files**
+  focuses the current entry. Escape closes the list from an entry.
 - Use **×** to remove an entry. Removing the current file selects the next
   file, or the previous one if the current file was last.
 - Use **Clear list** to discard the list and the displayed page. Reloading,

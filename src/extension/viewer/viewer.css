@@ -75,12 +75,14 @@ main.reading { flex: 1; display: flex; flex-direction: column; min-height: 0 }
   grid-template-rows: auto auto minmax(12rem, 1fr);
 }
 #status { grid-area: 1 / 1; align-self: center; padding: .75rem var(--inset) }
+.result { display: flex; flex-wrap: wrap; gap: .25rem .75rem; align-items: baseline }
+#withheld { font-size: .85rem; color: var(--subtle) }
 #title { font-size: 1rem; color: var(--teal); line-height: 1.35 }
 #status[data-state="verified"] #title::before { content: "✓"; margin-right: .45em }
 #status[data-state="checking"] #title { color: var(--subtle) }
 #status[data-state="blocked"] #title { color: var(--amber) }
 #status[data-state="failed"] #title { color: var(--red) }
-#message { margin-top: .2rem; font-size: .9rem }
+#message { max-width: 66ch; margin-top: .2rem; font-size: .9rem }
 #evidence { grid-area: 1 / 2; align-self: center; min-width: 0 }
 summary { font-size: .85rem; font-weight: 500; padding: .7rem var(--inset) }
 #evidence[open] { grid-area: 2 / 1 / 3 / -1 }
@@ -99,7 +101,7 @@ iframe { display: block; width: 100%; height: 100%; border: none; background: wh
 .open { display: flex; flex: 1; min-width: 0; align-items: baseline; gap: .7rem; padding: .8rem .7rem; text-align: start; color: var(--ink); font-weight: 500 }
 .open bdi { overflow-wrap: anywhere }
 .open span { font: .8rem ui-monospace, monospace; color: var(--subtle) }
-.open[aria-current] { color: white; background: #183f49; font-weight: 650 }
+.open[aria-current] { border-inline-start: .25rem solid #85dfc9; color: white; background: #183f49; font-weight: 650 }
 .open[aria-current] span { color: #b8dcd7 }
 .open[aria-current]:focus-visible { outline-color: #85dfc9 }
 .remove { color: var(--subtle); padding: .5rem; width: 2.6rem; font: 1.35rem/1.2 system-ui, sans-serif }
@@ -115,6 +117,12 @@ iframe { display: block; width: 100%; height: 100%; border: none; background: wh
   #status { padding-bottom: 0 }
   #evidence { grid-area: 2 / 1 / 3 / -1 }
   #toggle { padding-inline: .65rem }
+}
+#document:focus { outline: 3px solid var(--teal); outline-offset: -3px }
+@media (forced-colors: active) {
+  :is(.choose, #toggle, #clear) { border: 1px solid ButtonText }
+  .open[aria-current] { border-color: Highlight; text-decoration: underline }
+  .choose:focus-within, :is(button, summary, #document):focus-visible { outline-color: Highlight }
 }
 @media (prefers-color-scheme: dark) {
   body {

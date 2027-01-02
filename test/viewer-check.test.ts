@@ -74,6 +74,7 @@ test("a verified but unexpected signer is identified without displaying the docu
     const result = await checkFile(file, { knownKeys, expectedFingerprint });
     assert.equal(result.verdict, "INVALID");
     assert.equal(result.signerFingerprint, fingerprint);
+    assert.equal(result.heading, "Different signer");
     assert.match(result.reason, /signature is valid/i);
     assert.ok(!("payload" in result));
   }
@@ -83,16 +84,18 @@ test("missing key, altered bytes and trailing bytes expose no signer or payload"
   const file = new File([signed], "page.html");
   const changed = new File(["!", signed.subarray(1)], "page.html");
   const trailing = new File([signed, "\n"], "page.html");
-  const unreadable = "No readable signature was found in this file.";
-  for (const [input, options, verdict, reason] of [
-    [file, { ...pinned, knownKeys: {} }, "UNKNOWN", "The public key for this signature is unavailable."],
-    [changed, pinned, "INVALID", "The file failed the signature check."],
+  const unreadable = "No readable signature";
+  for (const [input, options, verdict, heading] of [
+    [file, { ...pinned, knownKeys: {} }, "UNKNOWN", "Public key unavailable"],
+    [changed, pinned, "INVALID", "Signature check failed"],
     [trailing, pinned, "UNKNOWN", unreadable],
     [new File(["<p>Unsigned</p>"], "page.html"), pinned, "UNKNOWN", unreadable],
   ] as const) {
     const result = await checkFile(input, options);
     assert.equal(result.verdict, verdict);
-    assert.equal(result.reason, reason);
+    assert.equal(result.heading, heading);
+    assert.match(result.recovery ?? result.reason, /publisher/);
+    if (verdict === "INVALID") assert.match(result.reason, /failed the signature check/);
     assert.ok(!("signerFingerprint" in result));
     assert.ok(!("payload" in result));
   }

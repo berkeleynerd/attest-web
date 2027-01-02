@@ -36,7 +36,16 @@ function showList(show: boolean): void {
   if (visible) list.querySelector("[aria-current]")?.scrollIntoView({block: "nearest"});
 }
 
-toggle.addEventListener("click", () => showList(!!shelf.hidden));
+toggle.addEventListener("click", () => {
+  showList(!!shelf.hidden);
+  if (!shelf.hidden) list.querySelector<HTMLButtonElement>("[aria-current]")?.focus();
+});
+shelf.addEventListener("keydown", event => {
+  if (event.key === "Escape") {
+    showList(false);
+    toggle.focus();
+  }
+});
 narrow.addEventListener("change", () => showList(!narrow.matches && readingList.files.length > 1));
 
 function row(file: File, index: number): HTMLLIElement {
@@ -48,12 +57,10 @@ function row(file: File, index: number): HTMLLIElement {
   const name = document.createElement("bdi");
   name.textContent = file.name;
   open.append(number, name);
-  open.addEventListener("click", () => {
+  open.addEventListener("click", event => {
     void readingList.open(index);
-    if (narrow.matches) {
-      showList(false);
-      toggle.focus();
-    }
+    if (narrow.matches) showList(false);
+    if (narrow.matches || event.detail === 0) input.focus();
   });
 
   const remove = document.createElement("button");
@@ -67,7 +74,7 @@ function row(file: File, index: number): HTMLLIElement {
     if (!changingPage) updateList(); // Opening a neighbor already updates the list.
     if (changingPage && narrow.matches && readingList.files.length) {
       showList(false);
-      toggle.focus();
+      input.focus();
       return;
     }
     const neighbor = list.children[Math.min(index, list.childElementCount - 1)];
@@ -105,6 +112,7 @@ function report(state: "idle" | "checking" | "verified" | "blocked" | "failed",
   status.dataset.state = state;
   title.textContent = heading;
   message.textContent = detail;
+  document.getElementById("withheld")!.hidden = state !== "failed" && state !== "blocked";
   signer.textContent = key ? fingerprint(key) : "";
   const matched = key === EXPECTED_FINGERPRINT;
   document.getElementById("expected-label")!.textContent = matched ? "Signing key · Matches expected key" : "Expected key";
@@ -123,12 +131,13 @@ function beginSelection(file?: File): void {
 function displayResult(result: FileCheck): void {
   const key = result.signerFingerprint;
   if (result.verdict !== "AUTHENTIC") {
-    report("failed", key ? "Signer not confirmed" : "File not verified", result.reason, key);
+    report("failed", result.heading ?? "File not verified", result.recovery ?? result.reason, key);
     return;
   }
   const view = readingView(result.payload);
   if (!view.allowed) {
-    report("blocked", "Display blocked", "Valid signature from the expected signer. " + view.reason, key);
+    report("blocked", "Display blocked", "Valid signature from the expected signer. " + view.reason +
+      " Ask the publisher for a self-contained reading copy.", key);
     return;
   }
   const frame = document.createElement("iframe");

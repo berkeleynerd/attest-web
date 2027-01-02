@@ -104,7 +104,7 @@ def check_pages(reader, fingerprint, pages, altered, titles=None):
     with phase("reject altered copy of page 1"):
         reader.click("#list button.open", len(pages))
         reader.check("failed", fingerprint, altered)
-        if reader.evaluate("return document.querySelector('#message').textContent;") != "The file failed the signature check.":
+        if reader.evaluate("return document.querySelector('#title').textContent;") != "Signature check failed":
             raise AcceptanceError("expected a failed signature check")
     with phase("revisit page 1"):
         reader.click("#list button.open", 0)

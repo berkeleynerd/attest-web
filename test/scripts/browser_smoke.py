@@ -177,6 +177,53 @@ def check_reader_layout(reader, fingerprint, article):
                     !!document.querySelector("#shelf").getClientRects().length];
         """) == [expanded, expanded]
 
+    def check_keyboard():
+        tab, shift, page_down = "\ue004", "\ue008", "\ue00f"
+
+        def press(*keys):
+            actions = [{"type": "keyDown", "value": key} for key in keys]
+            actions.extend({"type": "keyUp", "value": key} for key in reversed(keys))
+            reader.call("POST", "/actions", {"actions": [{"type": "key", "id": "keys", "actions": actions}]})
+
+        def article_scroll():
+            reader.call("POST", "/frame", {"id": reader.evaluate("return document.querySelector('#document')")})
+            try:
+                return reader.evaluate("return window.scrollY")
+            finally:
+                reader.call("POST", "/frame/parent", {})
+
+        reader.evaluate("document.querySelector('#file').focus()")
+        press(tab)
+        assert reader.evaluate("return document.activeElement.id") == "document", "Tab should enter the article"
+        before = article_scroll()
+        press(page_down)
+        for _ in range(60):
+            if article_scroll() > before:
+                break
+            time.sleep(0.05)
+        else:
+            raise AssertionError("Page Down did not scroll the article")
+        press(shift, tab)
+        assert reader.evaluate("return document.activeElement.id") == "file", "Shift+Tab should return to the picker"
+        if reader.evaluate("return document.querySelector('#shelf').hidden"):
+            press(shift, tab)
+            # After leaving the sandboxed frame, Firefox on Linux can deliver
+            # key events to an unfocused tab without activating native buttons.
+            reader.call("POST", "/window", {"handle": reader.handle})
+            reader.evaluate("window.focus()")
+            active = reader.evaluate("return document.activeElement.id")
+            assert active == "toggle", ("Expected Files button", active)
+            press(" ")  # Activate the native Files button with Space.
+            for _ in range(40):
+                if reader.evaluate("return document.activeElement.getAttribute('aria-current')") == "true":
+                    break
+                time.sleep(0.05)
+            else:
+                raise AssertionError(("Expected current file", reader.evaluate(
+                    "return [document.activeElement.id, document.activeElement.className, document.querySelector('#shelf').hidden]")))
+            press("\ue00c")  # Escape
+            assert reader.evaluate("return document.querySelector('#shelf').hidden && document.activeElement.id === 'toggle'")
+
     resize(1280, 800)
     reader.choose(article)
     check_article(False)
@@ -190,10 +237,13 @@ def check_reader_layout(reader, fingerprint, article):
     reader.choose(*batch)
     reader.check_list(batch)
     check_article(True)
+    check_keyboard()
+    reader.click("#list button.open", 0)  # Reopen at the top before checking the narrow layout.
     resize(520, 690)
     check_article(False)
     reader.click("#list button.open", 9)
     check_article(False)
+    check_keyboard()
     reader.click("#toggle")
     assert reader.evaluate("""
         const list = document.querySelector("#list");
@@ -405,22 +455,26 @@ require(modules + "/esbuild").buildSync({entryPoints: [entry], outfile, nodePath
                 trailing.write_bytes(signed + b"\n")
                 # The disposable reader has no public key for the signed repository fixture.
                 missing_key = ROOT / "test/fixtures/index.html"
-                unreadable = "No readable signature was found in this file."
+                unreadable = "No readable signature"
                 # Picking one more file appends it and opens the new selection.
                 selections = [
                     (local, "verified", None),
-                    (invalid, "failed", "The file failed the signature check."),
+                    (invalid, "failed", "Signature check failed"),
                     (renamed, "verified", None),
-                    (blocked, "blocked", None),
+                    (blocked, "blocked", "Display blocked"),
                     (input_file, "failed", unreadable),
                     (trailing, "failed", unreadable),
-                    (missing_key, "failed", "The public key for this signature is unavailable."),
+                    (missing_key, "failed", "Public key unavailable"),
                 ]
-                for path, state, reason in selections:
+                for path, state, heading in selections:
                     reader.choose(path)
                     check_reader(state, path)
-                    if reason:
-                        assert reader.evaluate("return document.querySelector('#message').textContent;") == reason, path.name
+                    if heading:
+                        assert reader.evaluate("return document.querySelector('#title').textContent;") == heading, path.name
+                        assert reader.evaluate("""
+                            return !document.querySelector('#withheld').hidden &&
+                                document.querySelector('#message').textContent.includes("publisher");
+                        """), "A withheld document needs a recovery step"
                 reader.check_list([path for path, _, _ in selections])
                 reader.click("#list button.open", 0)
                 check_reader("verified", local)
@@ -525,8 +579,13 @@ require(modules + "/esbuild").buildSync({entryPoints: [entry], outfile, nodePath
                 assert all(key not in "".join(diagnostic.split()).upper() for key in known_keys), "Diagnostic exposed signer"
                 assert "Signed page" not in diagnostic, "Diagnostic exposed page content"
                 assert reader.evaluate("return document.querySelector('#status').dataset.state;") == "failed"
-                assert reader.evaluate("return document.querySelector('#message').textContent;") == (
-                    "The signature is valid, but the signing key differs from the expected key.")
+                assert reader.evaluate("""
+                    const evidence = document.querySelector("#evidence");
+                    const live = document.querySelector('[role="status"]');
+                    return evidence.open && !live.contains(evidence) && live.innerText.includes("Different signer")
+                        && live.innerText.includes("Confirm the key independently")
+                        && ["expected", "signer"].every(id => document.getElementById(id).getClientRects().length);
+                """), "Show both keys outside the brief status announcement"
                 signer = reader.evaluate("return document.querySelector('#signer').textContent;")
                 assert "".join(signer.split()).upper() == other_fingerprint, "Incorrect signer shown"
                 assert not reader.evaluate("return !!document.querySelector('iframe');"), "Unexpected preview"

@@ -5,7 +5,7 @@ import { WEBCRYPTO_UNAVAILABLE } from "../results";
 
 export type FileCheck =
   | { verdict: "AUTHENTIC"; signerFingerprint: string; payload: Uint8Array }
-  | { verdict: Exclude<Verdict, "AUTHENTIC">; reason: string; signerFingerprint?: string };
+  | { verdict: Exclude<Verdict, "AUTHENTIC">; reason: string; heading?: string; recovery?: string; signerFingerprint?: string };
 
 export async function checkFile(
   file: Pick<File, "name" | "size" | "arrayBuffer">,
@@ -23,31 +23,39 @@ export async function checkFile(
   try {
     bytes = new Uint8Array(await file.arrayBuffer());
   } catch {
-    return { verdict: "UNKNOWN", reason: "Could not read the selected file." };
+    return { verdict: "UNKNOWN", reason: "Could not read this file. Check that it is still available and select it again." };
   }
   if (bytes.byteLength !== size) {
     return { verdict: "UNKNOWN", reason: "The file size changed while reading. Select it again." };
   }
 
   const { verdict, signerFingerprint, signerMismatch, payloadLength, cryptoUnavailable, keyUnavailable } = await verify(bytes, options);
-  if (cryptoUnavailable) return { verdict: "UNKNOWN", reason: WEBCRYPTO_UNAVAILABLE };
+  if (cryptoUnavailable) return { verdict: "UNKNOWN", heading: "Verification unavailable", reason: WEBCRYPTO_UNAVAILABLE + " Try an up-to-date browser." };
   if (verdict === "AUTHENTIC") {
     const expected = options.expectedFingerprint?.replace(/\s/g, "").toUpperCase();
     if (!signerFingerprint || signerFingerprint !== expected ||
         payloadLength === undefined || !Number.isSafeInteger(payloadLength) ||
         payloadLength < 0 || payloadLength >= size) {
-      return { verdict: "UNKNOWN", reason: "Could not confirm the signer or signed bytes." };
+      return { verdict: "UNKNOWN", reason: "Could not confirm the signer or signed bytes. Ask for the original signed file." };
     }
     // Keep the exact verified prefix from this read. Display policy runs separately.
     return { verdict, signerFingerprint, payload: bytes.subarray(0, payloadLength) };
   }
   if ((verdict === "CRYPTO-VALID" || signerMismatch) && signerFingerprint) {
-    return { verdict, signerFingerprint, reason: signerMismatch
-      ? "The signature is valid, but the signing key differs from the expected key."
-      : "The signature is valid, but no expected signer was selected." };
+    return { verdict, signerFingerprint, heading: signerMismatch ? "Different signer" : "Signer unconfirmed", reason: signerMismatch
+      ? "The signature is valid, but the signing key differs from the one you expected. Confirm the key independently with the publisher."
+      : "The signature is valid, but no expected signer was selected. Check the expected fingerprint before opening this file." };
   }
   // Other results may include an unverified fingerprint from the signature packet.
-  if (verdict === "INVALID") return { verdict, reason: "The file failed the signature check." };
-  if (keyUnavailable) return { verdict, reason: "The public key for this signature is unavailable." };
-  return { verdict, reason: "No readable signature was found in this file." };
+  if (verdict === "INVALID") return {
+    verdict, heading: "Signature check failed",
+    reason: "The file failed the signature check.",
+    recovery: "This file may have changed or been damaged. Ask the publisher for an original signed copy.",
+  };
+  if (keyUnavailable) return {
+    verdict, heading: "Public key unavailable",
+    reason: "This reader lacks the public key for this signature. Confirm the expected key with the publisher.",
+  };
+  return { verdict, heading: "No readable signature", reason: "No readable signature was found in this file.",
+    recovery: "Ask the publisher for the original signed HTML file." };
 }

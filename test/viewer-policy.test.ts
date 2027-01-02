@@ -24,6 +24,12 @@ function blocked(bytes: Uint8Array, label: string) {
   assert.ok(!("srcdoc" in result), label);
 }
 
+test("only the reading surface gets a keyboard stop", () => {
+  const html = preview(encoder.encode('<body tabindex="4"><p tabindex="2">Read</p></body>'));
+  assert.match(html, /<body tabindex="0"><p>Read<\/p>/);
+  assert.equal(html.match(/tabindex/g)?.length, 1);
+});
+
 test("the signed fixture's prefix retains headings and Unicode in the reading view", () => {
   const signed = readFileSync(join(__dirname, "fixtures", "index.html"));
   const { payload } = parseTrailer(signed);
@@ -72,7 +78,7 @@ test("smol notes keep their text and numbering without checkbox controls", () =>
   const html = preview(encoder.encode(`<html lang="ar" dir="rtl"><body>
     <ol start="3" reversed><li value="2">ملاحظة<span><input type="checkbox" id="cb1" />
     <label for="cb1"><sup>1</sup></label><span>النص</span></span></li></ol></body></html>`));
-  assert.match(html, /<body lang="ar" dir="rtl">/);
+  assert.match(html, /<body lang="ar" dir="rtl" tabindex="0">/);
   assert.match(html, /<ol start="3" reversed=""><li value="2">ملاحظة/);
   assert.match(html, /<sup>1<\/sup>.*النص/);
   assert.doesNotMatch(html, /<input|<label|cb1/);
