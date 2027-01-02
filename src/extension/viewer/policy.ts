@@ -15,6 +15,11 @@ const header = `<!doctype html><html><head>
   body { margin: auto; padding: 2rem 5%; max-width: 68ch; color: #192f37; background: white;
          font: 1.125rem/1.65 Georgia, serif; overflow-wrap: anywhere }
   h1,h2,h3,h4,h5,h6 { line-height: 1.2 }
+  body > :first-child { margin-top: 0 }
+  @media (prefers-color-scheme: dark) {
+    body { color: #e8f5f4; background: #18292d }
+    body pre, body .note + span { color: #c9e2e0; background: #243a3e }
+  }
   img { max-width: 100%; height: auto }
   pre { overflow: auto; padding: 1em; background: #f2f6f5 }
   blockquote { border-inline-start: 3px solid #9fbdb7; margin-inline: 0; padding-inline-start: 1.5em }

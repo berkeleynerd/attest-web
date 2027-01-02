@@ -36,6 +36,15 @@ class Reader:
         return items[index]["element-6066-11e4-a52e-4f735466cecf"]
 
     def click(self, selector, index=0):
+        if selector.startswith("#list ") or selector == "#clear":
+            if self.evaluate("return document.querySelector('#toggle').getAttribute('aria-expanded') === 'false'"):
+                self.click("#toggle")
+                # Let the browser present the list before sending a pointer action
+                # to a position previously occupied by the sandboxed frame.
+                self.call("POST", "/execute/async", {"script": """
+                    const done = arguments[0];
+                    requestAnimationFrame(() => requestAnimationFrame(() => done(true)));
+                """, "args": []})
         self.call("POST", f"/element/{self.element(selector, index)}/click", {})
 
     def evaluate(self, script):

@@ -13,7 +13,11 @@ const title = document.getElementById("title")!;
 const message = document.getElementById("message")!;
 const signer = document.getElementById("signer")!;
 const preview = document.getElementById("preview")!;
-const idleMessage = message.textContent;
+const main = document.querySelector("main")!;
+const intro = document.getElementById("intro")!;
+const toggle = document.getElementById("toggle")!;
+const evidence = document.querySelector<HTMLDetailsElement>("#evidence")!;
+const narrow = matchMedia("(max-width: 51rem)");
 const readingList = new ReadingList(
   file => checkFile(file, { expectedFingerprint: EXPECTED_FINGERPRINT }),
   beginSelection,
@@ -25,6 +29,16 @@ function fingerprint(hex: string): string {
 }
 document.getElementById("expected")!.textContent = fingerprint(EXPECTED_FINGERPRINT);
 
+function showList(show: boolean): void {
+  const visible = show && readingList.files.length > 0;
+  shelf.hidden = !visible;
+  toggle.setAttribute("aria-expanded", String(visible));
+  if (visible) list.querySelector("[aria-current]")?.scrollIntoView({block: "nearest"});
+}
+
+toggle.addEventListener("click", () => showList(!!shelf.hidden));
+narrow.addEventListener("change", () => showList(!narrow.matches && readingList.files.length > 1));
+
 function row(file: File, index: number): HTMLLIElement {
   const item = document.createElement("li");
   const open = document.createElement("button");
@@ -34,7 +48,13 @@ function row(file: File, index: number): HTMLLIElement {
   const name = document.createElement("bdi");
   name.textContent = file.name;
   open.append(number, name);
-  open.addEventListener("click", () => void readingList.open(index));
+  open.addEventListener("click", () => {
+    void readingList.open(index);
+    if (narrow.matches) {
+      showList(false);
+      toggle.focus();
+    }
+  });
 
   const remove = document.createElement("button");
   remove.className = "remove";
@@ -45,8 +65,13 @@ function row(file: File, index: number): HTMLLIElement {
     const changingPage = readingList.active === index;
     void readingList.remove(index);
     if (!changingPage) updateList(); // Opening a neighbor already updates the list.
+    if (changingPage && narrow.matches && readingList.files.length) {
+      showList(false);
+      toggle.focus();
+      return;
+    }
     const neighbor = list.children[Math.min(index, list.childElementCount - 1)];
-    (neighbor?.querySelector<HTMLButtonElement>(".open") ?? input).focus();
+    (shelf.hidden ? input : neighbor?.querySelector<HTMLButtonElement>(".open") ?? input).focus();
   });
   item.append(open, remove);
   return item;
@@ -55,11 +80,14 @@ function row(file: File, index: number): HTMLLIElement {
 function updateList(): void {
   const { files, active } = readingList;
   const count = files.length;
-  shelf.hidden = clear.hidden = !count;
+  const previous = list.childElementCount;
+  main.classList.toggle("reading", !!count);
+  intro.hidden = !!count;
+  toggle.hidden = !count;
   document.getElementById("choose-label")!.textContent = count ? "Add files" : "Choose files";
   document.getElementById("count")!.textContent = String(count);
   document.getElementById("current")!.hidden = !count;
-  document.getElementById("position")!.textContent = count ? `${active + 1} of ${count} · ` : "";
+  document.getElementById("position")!.textContent = count > 1 ? `${active + 1} of ${count} · ` : "";
   // Keep the buttons and keyboard focus in place when just switching pages.
   if (list.childElementCount !== count) {
     list.replaceChildren();
@@ -68,7 +96,8 @@ function updateList(): void {
   list.querySelector("[aria-current]")?.removeAttribute("aria-current");
   const current = list.children[active]?.querySelector(".open");
   current?.setAttribute("aria-current", "true");
-  current?.scrollIntoView({ block: "nearest" });
+  if (count <= 1 || count > previous) showList(!narrow.matches && count > 1);
+  else if (!shelf.hidden) current?.scrollIntoView({block: "nearest"});
 }
 
 function report(state: "idle" | "checking" | "verified" | "blocked" | "failed",
@@ -77,7 +106,10 @@ function report(state: "idle" | "checking" | "verified" | "blocked" | "failed",
   title.textContent = heading;
   message.textContent = detail;
   signer.textContent = key ? fingerprint(key) : "";
-  document.getElementById("verified-key")!.hidden = !key;
+  const matched = key === EXPECTED_FINGERPRINT;
+  document.getElementById("expected-label")!.textContent = matched ? "Signing key · Matches expected key" : "Expected key";
+  document.getElementById("verified-key")!.hidden = !key || matched;
+  evidence.open = !!key && !matched;
 }
 
 function beginSelection(file?: File): void {
@@ -85,7 +117,7 @@ function beginSelection(file?: File): void {
   filename.textContent = file?.name ?? "";
   updateList();
   if (file) report("checking", "Checking signature…", "The page will stay hidden until all checks pass.");
-  else report("idle", "No file selected", idleMessage);
+  else report("idle", "", "");
 }
 
 function displayResult(result: FileCheck): void {
@@ -107,7 +139,7 @@ function displayResult(result: FileCheck): void {
   frame.srcdoc = view.srcdoc;
   preview.replaceChildren(frame);
   report("verified", "Valid signature from the expected signer",
-         "Reading view uses local styles and disables links.", key);
+         "Offline view · Local styles · Links disabled", key);
 }
 
 input.addEventListener("change", () => {

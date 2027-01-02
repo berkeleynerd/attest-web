@@ -30,6 +30,8 @@ After loading either extension, open its toolbar popup and select **Open offline
 signed `.html` or `.attest.html` files. The limit is 16 MiB per file,
 including the evidence trailer.
 
+- **Files** opens and closes the reading list. It starts collapsed for one file
+  or a narrow window. The current position distinguishes repeated names.
 - The reader checks the first file immediately. Select another row to read
   that page. **Add files** appends a new batch and opens its first file. Entries with
   the same filename remain separate, identified by their list positions.
@@ -47,8 +49,9 @@ The highlighted row shows the current selection. Each result applies only
 to that file. Opening a file directly in a browser tab bypasses the reader.
 
 The reader verifies the signature locally and requires
-the expected signing key listed under **Trust**. The extension shows the
-expected key and any verified signing key above the document. An unknown key,
+the expected signing key listed under **Trust**. Open **Verification details** to
+inspect the expected fingerprint. A match shows the fingerprint once.
+A different signer opens both fingerprints for comparison. An unknown key,
 a failed signature check or a valid signature from a different key leaves the
 document hidden. A matching signature can still result in **Display blocked**.
 

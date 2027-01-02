@@ -143,6 +143,69 @@ def check_firefox(api, prefix, page_handle, probe_handle, origin, counts, mode,
     final_result("/signed", "UNKNOWN", download=True)
 
 
+def check_reader_layout(reader, fingerprint, article):
+    def resize(width, height):
+        # WebDriver sizes the outer window. Account for browser chrome on each platform.
+        for _ in range(4):
+            w, h = reader.evaluate("return [innerWidth, innerHeight]")
+            if abs(width - w) <= 2 and abs(height - h) <= 2:
+                return
+            rect = reader.call("GET", "/window/rect")
+            reader.call("POST", "/window/rect", {"width": rect["width"] + width - w,
+                                                  "height": rect["height"] + height - h})
+            time.sleep(0.1)
+        raise AssertionError(("reader viewport", width, height, reader.evaluate("return [innerWidth, innerHeight]")))
+
+    def check_article(expanded):
+        # A visible iframe edge is insufficient. Measure the actual first line of text.
+        def check_heading(_text):
+            assert reader.evaluate("""
+                const range = document.createRange();
+                range.selectNodeContents(document.querySelector("h1"));
+                const line = range.getBoundingClientRect();
+                return line.height > 0 && line.top >= 0 && line.bottom <= innerHeight;
+            """), "Article heading outside the reading frame"
+
+        reader.check("verified", fingerprint, article, sample_title="Article 2", inspect_preview=check_heading)
+        assert reader.evaluate("""
+            const frame = document.querySelector("#document").getBoundingClientRect();
+            return frame.top >= 0 && frame.bottom <= innerHeight + 1 && frame.height >= innerHeight / 2
+                && document.documentElement.scrollWidth <= innerWidth && !document.querySelector("#evidence").open;
+        """), "The article should fit in the window with key details collapsed"
+        assert reader.evaluate("""
+            return [document.querySelector("#toggle").getAttribute("aria-expanded") === "true",
+                    !!document.querySelector("#shelf").getClientRects().length];
+        """) == [expanded, expanded]
+
+    resize(1280, 800)
+    reader.choose(article)
+    check_article(False)
+    reader.click("#evidence summary")
+    assert reader.evaluate("""
+        return ["expected", "signer"].filter(id => document.getElementById(id).getClientRects().length).length;
+    """) == 1, "Show a matching key only once"
+    reader.click("#evidence summary")
+    reader.click("#clear")
+    batch = [article] * 10
+    reader.choose(*batch)
+    reader.check_list(batch)
+    check_article(True)
+    resize(520, 690)
+    check_article(False)
+    reader.click("#list button.open", 9)
+    check_article(False)
+    reader.click("#toggle")
+    assert reader.evaluate("""
+        const list = document.querySelector("#list");
+        const row = list.querySelector('li:last-child button.open[aria-current="true"]');
+        const bounds = list.getBoundingClientRect();
+        const rect = row?.getBoundingClientRect();
+        return rect?.height > 0 && rect.top >= bounds.top - 1 && rect.bottom <= Math.min(bounds.bottom, innerHeight) + 1;
+    """), "Reopening the list should reveal the selected duplicate"
+    reader.click("#clear")
+    reader.check("idle", fingerprint)
+
+
 def run_smoke(browser):
     # Check the built artifact before creating the disposable test copy.
     dist = ROOT / ("dist-firefox" if browser == "firefox" else "dist")
@@ -482,6 +545,7 @@ require(modules + "/esbuild").buildSync({entryPoints: [entry], outfile, nodePath
                     public_key = run("Exporting the test public key", ["gpg", "--batch", "--export", fingerprint])
                     assert check_cli(tool, public_key, fingerprint, pages, changed)
                     assert check_pages(reader, fingerprint, pages, changed, titles)
+                    check_reader_layout(reader, fingerprint, pages[2])
                 assert counts["/reader-image"] == 0, "the local reader fetched an external image"
 
             report = os.environ.get("ATTEST_SMOKE_REPORT")
