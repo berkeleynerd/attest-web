@@ -9,6 +9,7 @@ body {
   --amber: #89500e;
   --red: #a43232;
   color-scheme: light dark;
+  container-type: inline-size;
   --inset: clamp(1rem, 3vw, 2.5rem);
   margin: 0;
   height: 100dvh;
@@ -119,6 +120,17 @@ iframe { display: block; width: 100%; height: 100%; border: none; background: wh
   #toggle { padding-inline: .65rem }
 }
 #document:focus { outline: 3px solid var(--teal); outline-offset: -3px }
+/* Keep the article in view when the controls wrap at large text sizes. */
+@container (max-width: 25em) {
+  header { padding-block: 8px; gap: 8px }
+  header h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
+  .reading .toolbar { padding-block: 8px; gap: 8px }
+  .actions { flex-wrap: wrap }
+  .reading :is(button, .choose, summary) { padding: 10px 12px }
+  .reading .reader { grid-template-rows: auto auto minmax(160px, 1fr) }
+  #status { padding-top: 10px }
+  #message { line-height: 1.35 }
+}
 @media (forced-colors: active) {
   :is(.choose, #toggle, #clear) { border: 1px solid ButtonText }
   .open[aria-current] { border-color: Highlight; text-decoration: underline }

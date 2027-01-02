@@ -14,13 +14,14 @@ import threading
 import time
 
 from chrome_navigation import check_chrome
+from design_checks import check_icons, check_large_text
 from live_driver import LONG_PAGE_PATH, ROOT, browser_session, check_popup
 from offline_checks import AcceptanceError, altered_copy, check_cli, check_pages, phase
 from reader_checks import Reader
 
 
 def check_firefox(api, prefix, page_handle, probe_handle, origin, counts, mode,
-                  header_cases, content_types, altered, observations, fingerprint):
+                  header_cases, content_types, altered, observations, fingerprint, other_fingerprint):
     def query(url=None):
         api("POST", prefix + "/window", {"handle": probe_handle})
         script = """
@@ -45,7 +46,8 @@ def check_firefox(api, prefix, page_handle, probe_handle, origin, counts, mode,
         badge, color, title = {
             "AUTHENTIC": (("✓", [76, 175, 80], "Page verified · Expected signer") if green
                           else ("i", [255, 235, 59], "Signed body · Display unconfirmed")),
-            "INVALID": ("!", [244, 67, 54], "Page · signature check failed"),
+            "INVALID": ("!", [244, 67, 54], "Page · different signer" if path == "/other-key"
+                        else "Page · signature check failed"),
             "UNKNOWN": ("", [158, 158, 158], "Page unverified · Open offline reader"),
         }[expected]
         source = "unavailable" if download else "exact-response"
@@ -99,6 +101,10 @@ def check_firefox(api, prefix, page_handle, probe_handle, origin, counts, mode,
     assert counts["/alternate"] == 1, "Firefox verified a second response instead of delivered bytes"
     check("/appended")
     check("/plain")
+    check_popup(api, prefix, origin + "/plain", "Page unverified", "exact-response")
+    check("/other-key", "INVALID")
+    check_popup(api, prefix, origin + "/other-key", "Different signer", "exact-response",
+                other_fingerprint, expected_key=fingerprint)
     check("/reload", "AUTHENTIC")
     check_popup(api, prefix, origin + "/reload", "Page signature verified", "exact-response", fingerprint)
     mode["headers"] = [("Link", '</unsigned.css>; rel="stylesheet"')]
@@ -252,6 +258,7 @@ def check_reader_layout(reader, fingerprint, article):
         const rect = row?.getBoundingClientRect();
         return rect?.height > 0 && rect.top >= bounds.top - 1 && rect.bottom <= Math.min(bounds.bottom, innerHeight) + 1;
     """), "Reopening the list should reveal the selected duplicate"
+    check_large_text(reader, fingerprint, article)
     reader.click("#clear")
     reader.check("idle", fingerprint)
 
@@ -314,6 +321,9 @@ def run_smoke(browser):
         run("Signing the navigation page", [tool, "sign", "-k", fingerprint, "-o", signed_file, input_file])
         signed = signed_file.read_bytes()
         altered = signed.replace(b"Signed page", b"Forged page", 1)
+        unexpected = work / "unexpected.html"
+        run("Signing with the second test key", [tool, "sign", "-k", other_fingerprint, "-o", unexpected, input_file])
+        other_signed = unexpected.read_bytes()
 
         extension = work / "extension"
         shutil.copytree(dist, extension)
@@ -400,6 +410,7 @@ require(modules + "/esbuild").buildSync({entryPoints: [entry], outfile, nodePath
                     self.wfile.write(body)
                     return
                 body = altered if self.path == "/alternate" and counts[self.path] == 1 else signed
+                if self.path == "/other-key": body = other_signed
                 if self.path == "/reload": body = mode["reload"]
                 if self.path == "/plain": body = payload
                 if self.path == "/appended": body = signed + b"<p>Unsigned content</p>"
@@ -429,10 +440,11 @@ require(modules + "/esbuild").buildSync({entryPoints: [entry], outfile, nodePath
 
         try:
             with browser_session(browser, extension, work) as session:
+                check_icons(*session[:2], manifest["icons"])
                 check_popup(*session[:2], None, "Page unverified", "unavailable")
                 navigation = check_firefox if browser == "firefox" else check_chrome
                 navigation(*session[:4], origin, counts, mode, header_cases, content_types,
-                           altered, observations, fingerprint)
+                           altered, observations, fingerprint, other_fingerprint)
                 reader = Reader(session)
 
                 def check_reader(state, path=None, title=None):
@@ -567,7 +579,6 @@ require(modules + "/esbuild").buildSync({entryPoints: [entry], outfile, nodePath
                 reader.check("verified", fingerprint, preformatted, inspect_preview=check_preformatted)
 
                 # A valid signature from another known key must clear the previous preview.
-                unexpected = sign_local("unexpected.html", paragraph, other_fingerprint)
                 reader.choose(unexpected)
                 try:
                     reader.check(None, fingerprint, unexpected)

@@ -6,7 +6,7 @@ from live_driver import LONG_PAGE_PATH, check_popup
 
 
 def check_chrome(api, prefix, page_handle, probe_handle, origin, counts, mode,
-                 header_cases, content_types, altered, observations, fingerprint):
+                 header_cases, content_types, altered, observations, fingerprint, other_fingerprint):
     def post(endpoint, body=None):
         return api("POST", prefix + endpoint, body or {})
 
@@ -33,7 +33,8 @@ def check_chrome(api, prefix, page_handle, probe_handle, origin, counts, mode,
         focus(probe_handle)
         badge, color, title = {
             "AUTHENTIC": ("•", [255, 235, 59], "Separate copy verified · This tab is unverified"),
-            "INVALID": ("!", [244, 67, 54], "Separate copy · signature check failed"),
+            "INVALID": ("!", [244, 67, 54], "Separate copy · different signer" if path == "/other-key"
+                        else "Separate copy · signature check failed"),
             "UNKNOWN": ("", [158, 158, 158], "Page unverified · Open offline reader"),
         }[verdict]
         for _ in range(100):
@@ -98,12 +99,17 @@ def check_chrome(api, prefix, page_handle, probe_handle, origin, counts, mode,
         mode["release"].set()
     visit("/appended", "UNKNOWN")
     visit("/plain", "UNKNOWN")
+    check_popup(api, prefix, origin + "/plain", "Page unverified", "refetch")
+    visit("/other-key", "INVALID")
+    check_popup(api, prefix, origin + "/other-key", "Different signer", "refetch",
+                other_fingerprint, expected_key=fingerprint)
     visit("/reload")
     mode["headers"] = header_cases["/header-link"]
     visit("/reload", refresh=True)
     mode["headers"] = []
     mode["reload"] = altered
     visit("/reload", "INVALID", refresh=True)
+    check_popup(api, prefix, origin + "/reload", "Signature check failed", "refetch")
     visit("/redirect", target="/signed")
     visit("/redirect-unsupported", target="/signed")
     visit("/redirect-to-unsupported", target="/header-link")

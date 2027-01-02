@@ -267,7 +267,7 @@ disposable keyring, adds two test public keys only to a temporary extension copy
 serves test pages on loopback. Both check badges for HTML, XHTML, gzip, response
 headers, redirects, reloads, history and downloads. When the server delivers
 altered bytes first and signed bytes on the next request, Firefox must reject
-the delivered page. Chrome must show yellow for the verified re-fetch.
+the delivered page. Chrome must identify the separate copy and leave the tab unverified.
 Set `ATTEST_SMOKE_REPORT` to a different JSON path per run to save navigation
 observations.
 
@@ -276,6 +276,8 @@ together, and switch between verified, altered and display-blocked pages. They
 check tab isolation, removal, clearing and zero requests for an external image.
 With `SMOL_SOURCE_DIR` set, both open all four signed sample pages, check Article
 2's numbered notes, revisit Article 3 and verify that reload clears the list.
+See the [design acceptance checklist](test/DESIGN.md) for layout, keyboard,
+result and visual checks.
 
 ### Check your own signed pages locally
 

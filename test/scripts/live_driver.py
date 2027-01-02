@@ -31,7 +31,7 @@ def check_contrast(view):
     assert (light + 0.05) / (dark + 0.05) >= 4.5, view
 
 
-def check_popup(api, prefix, url, label, source, fingerprint=None, *, delayed=False):
+def check_popup(api, prefix, url, label, source, fingerprint=None, *, delayed=False, expected_key=None):
     """Load the packaged popup with the fixture tab active. None selects the probe itself."""
     script = """
         const [url, delayed, done] = arguments;
@@ -78,8 +78,10 @@ def check_popup(api, prefix, url, label, source, fingerprint=None, *, delayed=Fa
                 const action = reader.getBoundingClientRect();
                 const summary = details.querySelector("summary");
                 const top = summary.getBoundingClientRect().top;
-                summary.click();
+                if (!details.open) summary.click();
                 const address = details.querySelector("#address");
+                const expected = details.querySelector("#expected");
+                const signer = details.querySelector("#fingerprint");
                 return {
                     ...final, pending, url: target.url,
                     origin: doc.querySelector("#origin").innerText,
@@ -87,7 +89,14 @@ def check_popup(api, prefix, url, label, source, fingerprint=None, *, delayed=Fa
                     reader: reader.innerText.trim(),
                     visible: action.height > 0 && action.bottom <= top && action.bottom <= frame.contentWindow.innerHeight,
                     address: details.open && address.getClientRects().length ? address.textContent : null,
+                    wrapped: address.scrollWidth <= address.clientWidth &&
+                        address.clientHeight > parseFloat(frame.contentWindow.getComputedStyle(address).lineHeight),
                     source: details.querySelector("#source").dataset.source,
+                    expected: expected.textContent,
+                    comparing: !!(expected.getClientRects().length && signer.getClientRects().length),
+                    keyLabel: details.querySelector("#key-label").textContent,
+                    mark: app.querySelector(".verdict").dataset.mark,
+                    display: details.querySelector("#display").textContent,
                     announced: app.contains(details) || app.textContent.includes(target.url),
                 };
             } finally {
@@ -107,9 +116,24 @@ def check_popup(api, prefix, url, label, source, fingerprint=None, *, delayed=Fa
     assert result["description"] and not result["announced"], result
     if url:
         assert result["origin"] == urllib.parse.urlsplit(url).netloc, result
-    assert not result["hidden"] and not result["open"], result
+    assert not result["hidden"] and result["open"] == (expected_key is not None), result
     assert result["source"] == source and result["address"] == result["url"], result
+    if url and url.endswith(LONG_PAGE_PATH):
+        assert result["wrapped"], "Long popup address must wrap within its details"
     assert result["fingerprint"] == " ".join(re.findall(".{4}", fingerprint or "")), result
+    assert result["expected"] == " ".join(re.findall(".{4}", expected_key or "")), result
+    if label == "Page signature verified":
+        assert result["mark"] == "✓" and result["display"] == "Passed", result
+    elif label == "Display unconfirmed":
+        assert result["mark"] == "i" and result["display"] not in ("", "Passed"), result
+    else:
+        assert result["mark"] != "✓" and not result["display"], result
+    if expected_key:
+        assert expected_key != fingerprint and result["comparing"], result
+        assert result["mark"] == "!" and result["keyLabel"] == "Signing key", result
+        assert "valid signature from a different key" in result["description"], result
+    if source == "refetch" and label in ("Different signer", "Signature check failed"):
+        assert "This tab is unverified" in result["description"], result
     print("popup", label, source, flush=True)
 
 
