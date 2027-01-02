@@ -3,7 +3,13 @@
   "minimum_chrome_version": "137.0.7151.119",
   "name": "Attested Web",
   "version": "0.1.0",
-  "description": "Verifies attest-signed HTML artifacts.",
+  "description": "Check signed web pages and read signed HTML files offline.",
+  "icons": {
+    "16": "icons/document-16.png",
+    "32": "icons/document-32.png",
+    "48": "icons/document-48.png",
+    "128": "icons/document-128.png"
+  },
   "permissions": [
     "activeTab",
     "tabs"
@@ -16,6 +22,11 @@
     "type": "module"
   },
   "action": {
+    "default_title": "Attested Web · Check page or open offline reader",
+    "default_icon": {
+      "16": "icons/document-16.png",
+      "32": "icons/document-32.png"
+    },
     "default_popup": "popup/popup.html"
   }
 }

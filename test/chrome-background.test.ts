@@ -29,7 +29,7 @@ test("Chrome cancels obsolete reads and cannot attribute errors or partial bytes
   };
   Reflect.deleteProperty(globalThis, "browser");
   Object.assign(globalThis, {
-    chrome: {action: {async setBadgeBackgroundColor() {}, async setBadgeText() {}}, tabs: {onUpdated, onRemoved}, runtime: {onMessage}},
+    chrome: {action: {async setBadgeBackgroundColor() {}, async setBadgeText() {}, async setTitle() {}}, tabs: {onUpdated, onRemoved}, runtime: {onMessage}},
     fetch: fetcher,
   });
   await import("../src/extension/background");

@@ -21,7 +21,7 @@ test("Firefox background ignores stale tab metadata during process-switch naviga
   let fetches = 0;
   Object.assign(globalThis, {
     browser: {webRequest: {onBeforeRequest, onHeadersReceived, onErrorOccurred: onRequestError, filterResponseData: () => filter}, webNavigation: {onBeforeNavigate, onCommitted, onErrorOccurred, onHistoryStateUpdated}},
-    chrome: {browserAction: {async setBadgeBackgroundColor() {}, async setBadgeText() {}}, tabs: {onUpdated, onRemoved}, runtime: {onMessage}},
+    chrome: {browserAction: {async setBadgeBackgroundColor() {}, async setBadgeText() {}, async setTitle() {}}, tabs: {onUpdated, onRemoved}, runtime: {onMessage}},
     fetch: async () => { fetches++; throw new Error("unexpected re-fetch"); },
   });
   await import("../src/extension/background");

@@ -5,6 +5,7 @@ import path from "node:path";
 const chromeManifest = JSON.parse(fs.readFileSync("src/extension/manifest.json", "utf8"));
 for (const [outDir, firefox] of [["dist", false], ["dist-firefox", true]]) {
   fs.rmSync(outDir, {recursive: true, force: true});
+  fs.cpSync("src/extension/icons", path.join(outDir, "icons"), {recursive: true});
   const pages = ["popup", "viewer"];
   for (const page of pages) {
     fs.mkdirSync(path.join(outDir, page), {recursive: true});

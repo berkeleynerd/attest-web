@@ -60,6 +60,18 @@ test("interrupted and failed stream writes never yield authenticated bytes", () 
 const url = "https://example.org/page";
 const authentic: PageVerification = {url, byteSource: "exact-response", result: {verdict: "AUTHENTIC"}, responsePolicy: {allowed: true}};
 
+test("toolbar status distinguishes copies, uncertain results and failures without color", () => {
+  const copy = {...authentic, byteSource: "refetch" as const};
+  const states = [
+    authentic, copy, {...authentic, responsePolicy: {allowed: false, reason: "Unsupported headers"}},
+    {...authentic, pending: true}, {...authentic, result: {verdict: "UNKNOWN"}},
+    {...authentic, result: {verdict: "INVALID"}}, {...authentic, result: {verdict: "CRYPTO-VALID"}},
+  ] satisfies PageVerification[];
+  assert.deepEqual(states.map(p => presentation(p).badge), ["✓", "•", "i", "…", "", "!", "?"]);
+  assert.match(presentation({...copy, result: {verdict: "CRYPTO-VALID"}}).title, /Signer and tab unconfirmed/);
+  assert.match(presentation({...copy, result: {verdict: "INVALID", signerMismatch: true}}).title, /Separate copy · different signer/);
+});
+
 test("only authenticated delivered bytes produce a green AUTHENTIC presentation", () => {
   assert.equal(presentation(authentic).label, "AUTHENTIC");
   for (const source of ["refetch", "unavailable"] as const) {

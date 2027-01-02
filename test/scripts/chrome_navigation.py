@@ -24,16 +24,17 @@ def check_chrome(api, prefix, page_handle, probe_handle, origin, counts, mode,
             const page = await chrome.runtime.sendMessage({type: "get-verification", tabId, url});
             const badge = await chrome.action.getBadgeText({tabId});
             const color = await chrome.action.getBadgeBackgroundColor({tabId});
-            return {page, badge, color};
+            const title = await chrome.action.getTitle({tabId});
+            return {page, badge, title, color};
         })().then(done, e => done({error: String(e)}));
     """
 
     def result_for(path, verdict, minimum_requests):
         focus(probe_handle)
-        badge, color = {
-            "AUTHENTIC": ("!", [255, 235, 59]),
-            "INVALID": ("!", [244, 67, 54]),
-            "UNKNOWN": ("?", [158, 158, 158]),
+        badge, color, title = {
+            "AUTHENTIC": ("•", [255, 235, 59], "Separate copy verified · This tab is unverified"),
+            "INVALID": ("!", [244, 67, 54], "Separate copy · signature check failed"),
+            "UNKNOWN": ("", [158, 158, 158], "Page unverified · Open offline reader"),
         }[verdict]
         for _ in range(100):
             result = post("/execute/async", {"script": probe, "args": [origin + path]})
@@ -43,7 +44,7 @@ def check_chrome(api, prefix, page_handle, probe_handle, origin, counts, mode,
                 page = result["page"]
                 if (counts[path] >= minimum_requests and page["byteSource"] == "refetch"
                         and page["result"]["verdict"] == verdict and result["badge"] == badge
-                        and result["color"][:3] == color):
+                        and result["color"][:3] == color and result["title"] == "Attested Web · " + title):
                     assert page["url"] == origin + path and "responsePolicy" not in page, page
                     if verdict == "AUTHENTIC":
                         assert page["result"]["signerFingerprint"] == fingerprint, page
@@ -79,7 +80,7 @@ def check_chrome(api, prefix, page_handle, probe_handle, origin, counts, mode,
             visit(path)
 
     # The displayed response is altered, while the re-fetch gets valid bytes.
-    # Even with a matching fingerprint, Chrome must show a yellow warning.
+    # Even with a matching fingerprint, Chrome must show a separate-copy badge.
     visit("/alternate")
     check_popup(api, prefix, origin + "/alternate", "RE-FETCH VERIFIED", "refetch", fingerprint)
     assert counts["/alternate"] == 2, counts

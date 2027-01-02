@@ -14,25 +14,33 @@ export interface PageVerification {
 
 export const WEBCRYPTO_UNAVAILABLE = "This browser lacks the WebCrypto support needed to verify this document.";
 
-export function presentation(page: PageVerification): { color: string; label: string; explanation: string } {
-  if (page.pending) return {color: "#c9e5ff", label: "CHECKING", explanation: "Verification is still in progress."};
-  if (page.result.verdict === "INVALID") return {color: "#f44336", label: "INVALID", explanation: "The signature or expected signing key did not verify."};
+export function presentation(page: PageVerification): { color: string; label: string; explanation: string; badge: string; title: string } {
+  if (page.pending) return {color: "#c9e5ff", badge: "…", title: "Checking signature", label: "CHECKING", explanation: "Verification is still in progress."};
+  if (page.result.verdict === "INVALID") {
+    const subject = page.byteSource === "refetch" ? "Separate copy" : "Page";
+    const reason = page.result.signerMismatch ? "different signer" : "signature check failed";
+    return {color: "#f44336", badge: "!", title: subject + " · " + reason,
+      label: "INVALID", explanation: "The signature or expected signing key did not verify."};
+  }
   if (page.result.verdict === "AUTHENTIC" && page.byteSource === "exact-response") {
     if (page.responsePolicy?.allowed !== true) {
       const reason = page.responsePolicy?.reason ?? "The delivered response headers could not be checked.";
-      return {color: "#ffeb3b", label: "BODY VERIFIED", explanation: `The signed body verifies against the expected key. ${reason} The displayed content has not been authenticated.`};
+      return {color: "#ffeb3b", badge: "i", title: "Signed body · Display unconfirmed", label: "BODY VERIFIED", explanation: `The signed body verifies against the expected key. ${reason} The displayed content has not been authenticated.`};
     }
-    return {color: "#4caf50", label: "AUTHENTIC", explanation: "The delivered UTF-8 page body verifies against the expected signing key, and its response passed the display-header checks."};
+    return {color: "#4caf50", badge: "✓", title: "Page verified · Expected signer", label: "AUTHENTIC", explanation: "The delivered UTF-8 page body verifies against the expected signing key, and its response passed the display-header checks."};
   }
   if (["AUTHENTIC", "CRYPTO-VALID"].includes(page.result.verdict) && page.byteSource === "refetch") {
-    return {color: "#ffeb3b", label: "RE-FETCH VERIFIED", explanation: "A separate response verifies. The displayed page has not been authenticated."};
+    const title = page.result.verdict === "AUTHENTIC"
+      ? "Separate copy verified · This tab is unverified"
+      : "Separate copy · Signer and tab unconfirmed";
+    return {color: "#ffeb3b", badge: "•", title, label: "RE-FETCH VERIFIED", explanation: "A separate response verifies. The displayed page has not been authenticated."};
   }
   if (page.result.verdict === "CRYPTO-VALID" && page.byteSource === "exact-response") {
-    return {color: "#ffeb3b", label: "CRYPTO-VALID", explanation: "The delivered bytes verify, but no expected signing key was selected."};
+    return {color: "#ffeb3b", badge: "?", title: "Signature valid · Signer unconfirmed", label: "CRYPTO-VALID", explanation: "The delivered bytes verify, but no expected signing key was selected."};
   }
   const explanation = page.result.cryptoUnavailable ? WEBCRYPTO_UNAVAILABLE
     : page.error ?? "No verified response is available for this page.";
-  return {color: "#9e9e9e", label: "UNKNOWN", explanation};
+  return {color: "#9e9e9e", badge: "", title: "Page unverified · Open offline reader", label: "UNKNOWN", explanation};
 }
 
 // Comparing documents ignores only fragments. Never reuse a result for another URL.

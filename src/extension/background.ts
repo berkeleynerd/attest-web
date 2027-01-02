@@ -16,7 +16,8 @@ const action = chrome.action ?? chrome.browserAction;
 function badge(tabId: number, page: PageVerification): void {
   const view = presentation(page);
   void action.setBadgeBackgroundColor({tabId, color: view.color});
-  void action.setBadgeText({tabId, text: page.pending ? "…" : view.label === "AUTHENTIC" ? "✓" : view.label === "UNKNOWN" ? "?" : "!"});
+  void action.setBadgeText({tabId, text: view.badge});
+  void action.setTitle({tabId, title: "Attested Web · " + view.title});
 }
 const loading = new Map<number, {url: string; token: object}>();
 function begin(tabId: number, url: string, pending: boolean): object {

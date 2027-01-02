@@ -95,6 +95,13 @@ Firefox removes a [temporary add-on](https://extensionworkshop.com/documentation
 Ordinary web navigation works independently of the reader. Neither browser
 waits for this verification before displaying a web page.
 
+Look for the folded page with an A. Hover over the toolbar button for the
+current tab’s status. A check mark requires the delivered page, expected
+signer and display checks to agree. A dot means a separately downloaded
+copy has a valid signature. An **i** flags a display limitation, **?** an
+unconfirmed signer, **!** a failed check or different signer and **…** a
+check in progress. A plain icon makes no verification claim.
+
 An open popup shows **CHECKING** while verification is in progress and
 updates when that check finishes. **UNKNOWN** means there is no verified
 result. After switching tabs or reloading, reopen the popup to check the

@@ -35,16 +35,18 @@ def check_firefox(api, prefix, page_handle, probe_handle, origin, counts, mode,
                 const page = await browser.runtime.sendMessage({type: "get-verification", tabId, url: tab.url});
                 const badge = await browser.browserAction.getBadgeText({tabId});
                 const color = await browser.browserAction.getBadgeBackgroundColor({tabId});
-                return {page, badge, color, trace};
+                const title = await browser.browserAction.getTitle({tabId});
+                return {page, badge, title, color, trace};
             })().then(done, e => done({error: String(e)}));
         """
         return api("POST", prefix + "/execute/async", {"script": script, "args": [url, origin]})
 
     def final_result(path, expected, green=True, *, download=False):
-        badge, color = {
-            "AUTHENTIC": ("✓", [76, 175, 80]) if green else ("!", [255, 235, 59]),
-            "INVALID": ("!", [244, 67, 54]),
-            "UNKNOWN": ("?", [158, 158, 158]),
+        badge, color, title = {
+            "AUTHENTIC": (("✓", [76, 175, 80], "Page verified · Expected signer") if green
+                          else ("i", [255, 235, 59], "Signed body · Display unconfirmed")),
+            "INVALID": ("!", [244, 67, 54], "Page · signature check failed"),
+            "UNKNOWN": ("", [158, 158, 158], "Page unverified · Open offline reader"),
         }[expected]
         source = "unavailable" if download else "exact-response"
         for _ in range(120):
@@ -53,7 +55,7 @@ def check_firefox(api, prefix, page_handle, probe_handle, origin, counts, mode,
                 page = result["page"]
                 ready = (not page.get("pending") and page["byteSource"] == source
                          and page["result"]["verdict"] == expected and result["badge"] == badge
-                         and result["color"][:3] == color)
+                         and result["color"][:3] == color and result["title"] == "Attested Web · " + title)
                 if ready and download:
                     events = result["trace"]
                     url = origin + "/attachment"
@@ -143,6 +145,15 @@ def run_smoke(browser):
     # Check the built artifact before creating the disposable test copy.
     dist = ROOT / ("dist-firefox" if browser == "firefox" else "dist")
     manifest = json.loads((dist / "manifest.json").read_text(encoding="utf-8"))
+    action = manifest["browser_action" if browser == "firefox" else "action"]
+    assert action["default_title"].startswith("Attested Web")
+    assert {"16", "32"} <= action["default_icon"].keys()
+    assert action["default_icon"].items() <= manifest["icons"].items()
+    assert {"48", "128"} <= manifest["icons"].keys()
+    for size, asset in manifest["icons"].items():
+        png = (dist / asset).read_bytes()
+        assert png.startswith(bytes.fromhex("89504e470d0a1a0a0000000d49484452"))
+        assert png[16:24] == int(size).to_bytes(4, "big") * 2
     if browser == "firefox":
         assert manifest["browser_specific_settings"]["gecko"]["strict_min_version"] == "129.0"
         assert "minimum_chrome_version" not in manifest
