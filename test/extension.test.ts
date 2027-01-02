@@ -72,13 +72,29 @@ test("toolbar status distinguishes copies, uncertain results and failures withou
   assert.match(presentation({...copy, result: {verdict: "INVALID", signerMismatch: true}}).title, /Separate copy · different signer/);
 });
 
-test("only authenticated delivered bytes produce a green AUTHENTIC presentation", () => {
-  assert.equal(presentation(authentic).label, "AUTHENTIC");
+test("a popup identifies the checked copy before claiming any signer match", () => {
+  for (const byteSource of ["refetch", "exact-response"] as const) {
+    const page = {...authentic, byteSource};
+    const mismatch = presentation({...page, result: {verdict: "INVALID", signerMismatch: true}});
+    assert.equal(mismatch.label, "Different signer");
+    assert.match(mismatch.explanation, /valid signature from a different key/);
+    assert.equal(presentation({...page, result: {verdict: "INVALID"}}).label, "Signature check failed");
+    const unconfirmed = presentation({...page, result: {verdict: "CRYPTO-VALID"}});
+    assert.match(unconfirmed.explanation, /No expected key/);
+    if (byteSource === "refetch") {
+      assert.match(mismatch.explanation, /tab is unverified/);
+      assert.equal(unconfirmed.label, "This tab isn’t verified");
+    }
+  }
+});
+
+test("only authenticated delivered bytes produce a green page result", () => {
+  assert.equal(presentation(authentic).label, "Page signature verified");
   for (const source of ["refetch", "unavailable"] as const) {
     const view = presentation({...authentic, byteSource: source});
-    assert.notEqual(view.label, "AUTHENTIC");
+    assert.notEqual(view.label, "Page signature verified");
     assert.notEqual(view.color, "#4caf50");
-    if (source === "refetch") assert.match(view.explanation, /displayed page has not been authenticated/);
+    if (source === "refetch") assert.match(view.explanation, /separate copy.*tab may differ/);
   }
   for (const verdict of ["CRYPTO-VALID", "INVALID", "UNKNOWN", "EXPIRED", "REVOKED"] as const) {
     assert.notEqual(presentation({...authentic, result: {verdict}}).color, "#4caf50");
@@ -113,7 +129,7 @@ test("a completed stream authenticates only after its top-level navigation commi
     assert.notEqual(results.get(1, url)?.result.verdict, "AUTHENTIC");
     delivered.commit(1, url, 12);
     const committed = results.get(1, url)!;
-    assert.equal(presentation(committed).label, completeFirst ? "AUTHENTIC" : "CHECKING");
+    assert.equal(presentation(committed).label, completeFirst ? "Page signature verified" : "Checking signature…");
     if (!completeFirst) delivered.complete(1, capture, authentic);
     assert.equal(results.get(1, url)?.result.verdict, "AUTHENTIC");
     assert.equal(results.get(1, url)?.checkId, committed.checkId);
@@ -160,7 +176,7 @@ test("downloads, BFCache restores, redirects, and stale same-URL verifications c
   assert.notEqual(results.get(1, url)?.result.verdict, "AUTHENTIC");
   delivered.navigate(1, url, 20);
   delivered.commit(1, url, 21); // BFCache: committed page without a response.
-  assert.equal(presentation(results.get(1, url)!).label, "UNKNOWN");
+  assert.equal(presentation(results.get(1, url)!).label, "Page unverified");
   delivered.complete(1, old, authentic);
   assert.notEqual(results.get(1, url)?.result.verdict, "AUTHENTIC");
   const redirected = delivered.capture(1, url, 22)!;

@@ -111,7 +111,7 @@ chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
       const result = await verify(bytes, {expectedFingerprint});
       finish(tabId, token, {url, byteSource: "refetch", result});
     } catch {
-      finish(tabId, token, {url, byteSource: "unavailable", result: {verdict: "UNKNOWN"}, error: "The separate re-fetch could not be verified."});
+      finish(tabId, token, {url, byteSource: "unavailable", result: {verdict: "UNKNOWN"}, error: "The separate copy could not be verified. Try reloading the page."});
     }
   })();
 });

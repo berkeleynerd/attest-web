@@ -9,12 +9,14 @@ import socket
 import subprocess
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import uuid
 import zipfile
 
 
 ROOT = Path(__file__).resolve().parents[2]
+LONG_PAGE_PATH = "/signed?search=" + "a" * 1200
 
 
 def check_contrast(view):
@@ -38,6 +40,8 @@ def check_popup(api, prefix, url, label, source, fingerprint=None, *, delayed=Fa
             const probe = await ext.tabs.getCurrent();
             const target = url ? (await ext.tabs.query({})).find(t => t.url === url) : probe;
             const frame = document.createElement("iframe");
+            frame.width = 382;
+            frame.height = 600;
             try {
                 await ext.tabs.update(target.id, {active: true});
                 // The probe stays in the background while the popup queries the real active tab.
@@ -46,23 +50,46 @@ def check_popup(api, prefix, url, label, source, fingerprint=None, *, delayed=Fa
                     frame.src = ext.runtime.getURL("popup/popup.html?smoke");
                     document.body.append(frame);
                 });
-                const app = frame.contentDocument.querySelector("#app");
+                const doc = frame.contentDocument;
+                const app = doc.querySelector('#app[role="status"]');
+                const details = doc.querySelector("details#details");
+                const reader = doc.querySelector("a.reader");
                 function read() {
                     const heading = app.querySelector(".verdict");
-                    const style = frame.contentWindow.getComputedStyle(heading);
-                    return {label: heading.innerText, text: app.innerText, colors: [style.color, style.backgroundColor]};
+                    const win = frame.contentWindow;
+                    return {
+                        label: heading.innerText,
+                        colors: [win.getComputedStyle(heading).color, win.getComputedStyle(doc.body).backgroundColor],
+                        hidden: details.hidden, open: details.open,
+                        fingerprint: doc.querySelector("#fingerprint").textContent,
+                    };
                 }
                 const changed = () => new Promise(resolve => {
                     const observer = new MutationObserver(() => { observer.disconnect(); resolve(); });
                     observer.observe(app, {childList: true, subtree: true, characterData: true});
                 });
-                if (app.textContent === "Verifying...") await changed();
+                if (!app.querySelector(".verdict")) await changed();
                 const pending = delayed ? read() : null;
                 if (delayed) {
                     await fetch(new URL("/release-delayed", url));
-                    while (read().label === "CHECKING") await changed();
+                    while (read().label === "Checking signature…") await changed();
                 }
-                return {...read(), pending, url: target.url};
+                const final = read();
+                const action = reader.getBoundingClientRect();
+                const summary = details.querySelector("summary");
+                const top = summary.getBoundingClientRect().top;
+                summary.click();
+                const address = details.querySelector("#address");
+                return {
+                    ...final, pending, url: target.url,
+                    origin: doc.querySelector("#origin").innerText,
+                    description: app.querySelector("#explanation").innerText,
+                    reader: reader.innerText.trim(),
+                    visible: action.height > 0 && action.bottom <= top && action.bottom <= frame.contentWindow.innerHeight,
+                    address: details.open && address.getClientRects().length ? address.textContent : null,
+                    source: details.querySelector("#source").dataset.source,
+                    announced: app.contains(details) || app.textContent.includes(target.url),
+                };
             } finally {
                 frame.remove();
                 await ext.tabs.update(probe.id, {active: true});
@@ -74,13 +101,15 @@ def check_popup(api, prefix, url, label, source, fingerprint=None, *, delayed=Fa
     check_contrast(result)
     if delayed:
         pending = result["pending"]
-        assert pending["label"] == "CHECKING" and "Verified signing key:" not in pending["text"], pending
+        assert pending["label"] == "Checking signature…" and pending["hidden"] and not pending["fingerprint"], pending
         check_contrast(pending)
-    assert f"Checked: {source} of {result['url']}" in result["text"], result
-    if fingerprint:
-        assert "Verified signing key: " + fingerprint in result["text"], result
-    else:
-        assert "Verified signing key:" not in result["text"], result
+    assert result["reader"] == "Open offline reader" and result["visible"], result
+    assert result["description"] and not result["announced"], result
+    if url:
+        assert result["origin"] == urllib.parse.urlsplit(url).netloc, result
+    assert not result["hidden"] and not result["open"], result
+    assert result["source"] == source and result["address"] == result["url"], result
+    assert result["fingerprint"] == " ".join(re.findall(".{4}", fingerprint or "")), result
     print("popup", label, source, flush=True)
 
 

@@ -25,9 +25,15 @@ test("an open popup never adopts a replacement check at the same URL", {timeout:
       return page;
     }},
   };
-  Object.assign(globalThis, {chrome, document: {getElementById: () => app, createElement: () => ({style: {}})}});
+  const details = {hidden: true, open: false};
+  Object.assign(globalThis, {chrome, document: {
+    getElementById: (id: string) => id === "app" ? app : {parentElement: {}, dataset: {}},
+    querySelector: () => details,
+    createElement: () => ({dataset: {}}),
+  }});
   t.after(() => { for (const key of ["chrome", "document"]) Reflect.deleteProperty(globalThis, key); });
   await import("../src/extension/popup/popup");
   assert.match(await done.promise, /page changed/);
-  assert.deepEqual(shown, ["CHECKING"]);
+  assert.deepEqual(shown, ["Checking signature…"]);
+  assert.equal(details.hidden, true);
 });

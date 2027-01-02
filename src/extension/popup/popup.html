@@ -1,13 +1,35 @@
-<!DOCTYPE html>
-<html xmlns="http://www.w3.org/1999/xhtml" lang="en">
+<!doctype html>
+<html lang="en">
 <head>
-  <meta charset="utf-8" />
+  <meta charset="utf-8">
   <title>Attested Web</title>
-  <link rel="stylesheet" href="popup.css" />
+  <link rel="stylesheet" href="popup.css">
+  <script defer src="popup.js"></script>
 </head>
 <body>
-  <div id="app" role="status">Verifying...</div>
-  <a class="reader" href="../viewer/viewer.html" target="_blank" rel="noopener">Open signed files</a>
-  <script src="popup.js"></script>
+  <header>
+    <img src="../icons/document.svg" width="26" height="26" alt="">
+    Attested Web
+    <bdi id="origin"></bdi>
+  </header>
+  <main>
+    <div id="app" role="status" aria-atomic="true">Checking signature…</div>
+    <a class="reader" href="../viewer/viewer.html" target="_blank" rel="noopener">
+      <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round">
+        <path d="M12 6Q8 3 2 4v15q6-1 10 2 4-3 10-2V4q-6-1-10 2v15"/>
+      </svg>
+      Open offline reader
+    </a>
+    <details id="details" hidden>
+      <summary>Verification details</summary>
+      <dl>
+        <div><dt>Address</dt><dd id="address" dir="ltr"></dd></div>
+        <div><dt>Checked</dt><dd id="source"></dd></div>
+        <div hidden><dt>Expected key</dt><dd class="key" id="expected"></dd></div>
+        <div hidden><dt id="key-label">Signing key</dt><dd class="key" id="fingerprint"></dd></div>
+        <div hidden><dt>Display check</dt><dd id="display"></dd></div>
+      </dl>
+    </details>
+  </main>
 </body>
 </html>

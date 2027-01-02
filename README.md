@@ -26,8 +26,7 @@ minimums were tested with signed pages on macOS using Firefox and Chrome
 for Testing. These requirements apply to the reader. They do not change
 the signed document format.
 
-After loading either extension, open its toolbar popup and select **Open
-signed files**. In the offline reader, use **Choose files** for one or more
+After loading either extension, open its toolbar popup and select **Open offline reader**. In the offline reader, use **Choose files** for one or more
 signed `.html` or `.attest.html` files. The limit is 16 MiB per file,
 including the evidence trailer.
 
@@ -79,7 +78,7 @@ verify and read pages on another device without internet access.
 - Back up the signed HTML files on a separate device.
 - Save the entire [built folder](#build-and-test) for your browser (`dist-firefox/` or `dist/`) and a copy of these instructions. The manifest alone is insufficient.
 - Check the [built-in signing fingerprint](#trust) against an independent record.
-- Try **Open signed files** offline in a fresh profile and again after a browser restart.
+- Try **Open offline reader** offline in a fresh profile and again after a browser restart.
 
 ### Reopen a temporary Firefox reader
 
@@ -87,7 +86,7 @@ Firefox removes a [temporary add-on](https://extensionworkshop.com/documentation
 
 1. Open `about:debugging` and select **This Firefox**.
 2. Choose **Load Temporary Add-on** and select `manifest.json` inside your saved `dist-firefox/` folder.
-3. Open **Attested Web** from the extensions menu, select **Open signed files**, and check the expected fingerprint against your record.
+3. Open **Attested Web** from the extensions menu, select **Open offline reader**, and check the expected fingerprint against your record.
 4. Choose your saved HTML files again and check the result before reading.
 
 ## Delivered bytes and re-fetches
@@ -102,8 +101,8 @@ copy has a valid signature. An **i** flags a display limitation, **?** an
 unconfirmed signer, **!** a failed check or different signer and **…** a
 check in progress. A plain icon makes no verification claim.
 
-An open popup shows **CHECKING** while verification is in progress and
-updates when that check finishes. **UNKNOWN** means there is no verified
+An open popup shows **Checking signature…** while verification is in progress and
+updates when that check finishes. **Page unverified** means there is no verified
 result. After switching tabs or reloading, reopen the popup to check the
 current document, even if its address is unchanged.
 
@@ -117,7 +116,7 @@ cannot receive an authenticated verdict.
 Green also requires the captured response to pass the display-header policy.
 The main-frame headers are checked before streaming, and attributed to the same
 request, tab, and URL as the captured bytes. A valid body signature with unsupported
-headers remains yellow **BODY VERIFIED**, with the reason shown in the popup.
+headers shows **Display unconfirmed**. Expand **Verification details** for the reason.
 The cryptographic result stays AUTHENTIC; unsigned headers are not signed claims.
 
 The supported response is HTTP 200 with exactly one explicit `Content-Type`:
@@ -131,22 +130,26 @@ supported. These checks cover response interpretation; they do not certify
 static-profile conformance or identical rendering across browser settings.
 
 Chrome MV3 verifies a separate `fetch` response. That response can differ from
-the displayed document, so successful verification is yellow, labeled
-**RE-FETCH VERIFIED**, with an explicit explanation that the displayed page has
-not been authenticated. The popup reads the background result and makes no
+the displayed document. **This tab isn’t verified** means that only the separate
+copy was checked. The popup reads the background result and makes no
 independent fetch. Navigation tokens discard stale asynchronous results.
 Re-fetches stream at most 16 MiB of decoded bytes and time out after 30 seconds.
 Navigating or closing a tab cancels its pending request. Size/timeout/transport
 failures produce UNKNOWN, and cannot turn a partial response into a verdict.
 
-| Color | Display | Meaning |
-|---|---|---|
-| Green | AUTHENTIC | Delivered UTF-8 body verifies against the expected key and passes the response-header policy. Firefox only. |
-| Yellow | BODY VERIFIED | Delivered body verifies against the expected key; response headers or encoding prevent display assurance. |
-| Yellow | RE-FETCH VERIFIED | A separate response verifies; the displayed page remains unauthenticated. |
-| Yellow | CRYPTO-VALID | Delivered bytes verify with a known key, without an expected fingerprint. |
-| Red | INVALID | Hash/signature failure or a verified signer that differs from the expected key. |
-| Gray | UNKNOWN | Missing, malformed, unsupported, or unavailable verification evidence. |
+The popup shows the host and port for web pages. Expand **Verification details**
+for the full address, which response was checked and the verified signing key
+when available. The reader link opens a new tab without sending it the address.
+
+| Popup result | Meaning |
+|---|---|
+| Page signature verified | The delivered page matches the expected key and passed display checks. |
+| Display unconfirmed | The signed body matches, but the display checks did not pass. |
+| This tab isn’t verified | Only a separate download has a valid signature. Read the explanation for signer status. |
+| Signer unconfirmed | The signature is valid without an expected key. |
+| Different signer | A different key signed the checked copy. Both fingerprints are shown. |
+| Signature check failed | The signature or document integrity check failed. |
+| Page unverified | No conclusive result is available. |
 
 `verify-core` supports one binary-document OpenPGP v4 EdDSALegacy signature
 (algorithm 22), using Ed25519 and SHA-256/384/512. Other OpenPGP profiles fail
@@ -172,8 +175,8 @@ policy remain separate future work.
 The library API is `verify(bytes, {knownKeys, expectedFingerprint})`. Without an
 expected fingerprint, a signature verified with a known key returns
 CRYPTO-VALID. An unavailable public key returns UNKNOWN. Evidence-trailer
-metadata is unsigned; the popup displays only the verified fingerprint, using
-text nodes rather than interpreting metadata as HTML.
+metadata is unsigned. The popup uses text nodes for the verified signing key
+and for the independently configured key on a mismatch.
 
 The library reports body-byte cryptography independently of HTTP metadata. It
 cannot apply the extension's display-header checks without a delivered response.

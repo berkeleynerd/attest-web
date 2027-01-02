@@ -14,7 +14,7 @@ import threading
 import time
 
 from chrome_navigation import check_chrome
-from live_driver import ROOT, browser_session, check_popup
+from live_driver import LONG_PAGE_PATH, ROOT, browser_session, check_popup
 from offline_checks import AcceptanceError, altered_copy, check_cli, check_pages, phase
 from reader_checks import Reader
 
@@ -67,7 +67,7 @@ def check_firefox(api, prefix, page_handle, probe_handle, origin, counts, mode,
                         assert page["responsePolicy"]["allowed"] is green, page
                     observations.append({"path": "/attachment" if download else path,
                                          "page": page, "badge": badge, "color": result["color"]})
-                    print(observations[-1]["path"], expected, source, badge, color, flush=True)
+                    print(observations[-1]["path"].split("?")[0], expected, source, badge, color, flush=True)
                     return result
             time.sleep(0.05)
         raise AssertionError((path, expected, source, badge, color, result))
@@ -78,6 +78,8 @@ def check_firefox(api, prefix, page_handle, probe_handle, origin, counts, mode,
         return final_result(path, expected, green)
 
     for path in ["/signed", "/gzip", "/xml"]: check(path, "AUTHENTIC")
+    check(LONG_PAGE_PATH, "AUTHENTIC")
+    check_popup(api, prefix, origin + LONG_PAGE_PATH, "Page signature verified", "exact-response", fingerprint)
     for path in [*header_cases, *content_types]:
         check(path, "AUTHENTIC", green=False)
         if path in ["/header-link", "/header-csp-permissive", "/header-csp-restrictive"]:
@@ -98,15 +100,15 @@ def check_firefox(api, prefix, page_handle, probe_handle, origin, counts, mode,
     check("/appended")
     check("/plain")
     check("/reload", "AUTHENTIC")
-    check_popup(api, prefix, origin + "/reload", "AUTHENTIC", "exact-response", fingerprint)
+    check_popup(api, prefix, origin + "/reload", "Page signature verified", "exact-response", fingerprint)
     mode["headers"] = [("Link", '</unsigned.css>; rel="stylesheet"')]
     check("/reload", "AUTHENTIC", green=False)
-    check_popup(api, prefix, origin + "/reload", "BODY VERIFIED", "exact-response", fingerprint)
+    check_popup(api, prefix, origin + "/reload", "Display unconfirmed", "exact-response", fingerprint)
     mode["headers"] = []
     check("/reload", "AUTHENTIC")
     mode["reload"] = altered
     check("/reload", "INVALID")
-    check_popup(api, prefix, origin + "/reload", "INVALID", "exact-response")
+    check_popup(api, prefix, origin + "/reload", "Signature check failed", "exact-response")
     # A server redirect must verify the final delivered document.
     for path, target, green in [("/redirect", "/signed", True), ("/redirect-unsupported", "/signed", True), ("/redirect-to-unsupported", "/header-link", False)]:
         api("POST", prefix + "/window", {"handle": page_handle})
@@ -230,7 +232,7 @@ const [modules, entry, outfile] = process.argv.slice(1);
 require(modules + "/esbuild").buildSync({entryPoints: [entry], outfile, nodePaths: [modules],
                                         bundle: true, format: "iife", target: "es2022"});
 """
-        for entry in ("background", "viewer/viewer"):
+        for entry in ("background", "popup/popup", "viewer/viewer"):
             run("Building the test extension", [
                 "node", "-e", build, ROOT / "node_modules",
                 sources / f"extension/{entry}.ts", extension / f"{entry}.js"])
@@ -314,7 +316,7 @@ require(modules + "/esbuild").buildSync({entryPoints: [entry], outfile, nodePath
 
         try:
             with browser_session(browser, extension, work) as session:
-                check_popup(*session[:2], None, "UNKNOWN", "unavailable")
+                check_popup(*session[:2], None, "Page unverified", "unavailable")
                 navigation = check_firefox if browser == "firefox" else check_chrome
                 navigation(*session[:4], origin, counts, mode, header_cases, content_types,
                            altered, observations, fingerprint)

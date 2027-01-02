@@ -34,7 +34,7 @@ test("missing WebCrypto leaves an unchanged file unverified without reporting a 
   assert.ok(!("hashMatch" in result));
   assert.ok(!("signerFingerprint" in result));
   const page = presentation({url: "https://example.org/", byteSource: "exact-response", result});
-  assert.equal(page.label, "UNKNOWN");
+  assert.equal(page.label, "Page unverified");
   assert.match(page.explanation, /WebCrypto/);
   const hidden = await checkFile(file, pinned);
   assert.equal(hidden.verdict, "UNKNOWN");

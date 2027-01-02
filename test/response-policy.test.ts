@@ -11,9 +11,9 @@ test("green requires both authentic delivered bytes and supported response metad
   for (const value of ["text/html; charset=utf-8", 'Application/XHTML+XML; Charset="UTF-8"']) {
     const responsePolicy = checkResponseDisplay(checkResponseHeaders(200, [{name: "CONTENT-TYPE", value}]), body);
     assert.equal(responsePolicy.allowed, true);
-    assert.equal(presentation({url: "https://example.org/", byteSource: "exact-response", result: {verdict: "AUTHENTIC"}, responsePolicy}).label, "AUTHENTIC");
+    assert.equal(presentation({url: "https://example.org/", byteSource: "exact-response", result: {verdict: "AUTHENTIC"}, responsePolicy}).label, "Page signature verified");
   }
-  assert.equal(presentation({url: "https://example.org/", byteSource: "exact-response", result: {verdict: "AUTHENTIC"}}).label, "BODY VERIFIED");
+  assert.equal(presentation({url: "https://example.org/", byteSource: "exact-response", result: {verdict: "AUTHENTIC"}}).label, "Display unconfirmed");
 });
 
 test("behavior-changing headers never qualify an authentic body for green", async (t) => {
@@ -34,9 +34,9 @@ test("behavior-changing headers never qualify an authentic body for green", asyn
     const page = {url: "https://example.org/", byteSource: "exact-response" as const, result: {verdict: "AUTHENTIC" as const}, responsePolicy};
     const view = presentation(page);
     assert.equal(page.result.verdict, "AUTHENTIC", "header policy must not relabel a valid signature as invalid");
-    assert.equal(view.label, "BODY VERIFIED");
+    assert.equal(view.label, "Display unconfirmed");
     assert.notEqual(view.color, "#4caf50");
-    assert.match(view.explanation, /displayed content has not been authenticated/);
+    assert.match(view.explanation, /couldn’t confirm how the browser displayed it/);
   });
 });
 

@@ -14,33 +14,53 @@ export interface PageVerification {
 
 export const WEBCRYPTO_UNAVAILABLE = "This browser lacks the WebCrypto support needed to verify this document.";
 
-export function presentation(page: PageVerification): { color: string; label: string; explanation: string; badge: string; title: string } {
-  if (page.pending) return {color: "#c9e5ff", badge: "…", title: "Checking signature", label: "CHECKING", explanation: "Verification is still in progress."};
-  if (page.result.verdict === "INVALID") {
-    const subject = page.byteSource === "refetch" ? "Separate copy" : "Page";
-    const reason = page.result.signerMismatch ? "different signer" : "signature check failed";
-    return {color: "#f44336", badge: "!", title: subject + " · " + reason,
-      label: "INVALID", explanation: "The signature or expected signing key did not verify."};
+export function presentation(page: PageVerification) {
+  const {verdict, signerMismatch} = page.result;
+  const copy = page.byteSource === "refetch";
+  if (page.pending) return {
+    color: "#c9e5ff", badge: "…", title: "Checking signature",
+    label: "Checking signature…", explanation: "The result will appear here.",
+  };
+  if (verdict === "INVALID") {
+    const subject = copy ? "Separate copy" : "Page";
+    const reason = signerMismatch ? "different signer" : "signature check failed";
+    return {
+      color: "#f44336", badge: "!", title: subject + " · " + reason,
+      label: signerMismatch ? "Different signer" : "Signature check failed",
+      explanation: (copy ? "This tab is unverified. " : "") + (signerMismatch
+        ? (copy ? "The separate copy" : "This page") + " has a valid signature from a different key than expected."
+        : (copy ? "The separate copy" : "The page") + " failed the signature check. Ask the publisher for the original signed file."),
+    };
   }
-  if (page.result.verdict === "AUTHENTIC" && page.byteSource === "exact-response") {
-    if (page.responsePolicy?.allowed !== true) {
-      const reason = page.responsePolicy?.reason ?? "The delivered response headers could not be checked.";
-      return {color: "#ffeb3b", badge: "i", title: "Signed body · Display unconfirmed", label: "BODY VERIFIED", explanation: `The signed body verifies against the expected key. ${reason} The displayed content has not been authenticated.`};
-    }
-    return {color: "#4caf50", badge: "✓", title: "Page verified · Expected signer", label: "AUTHENTIC", explanation: "The delivered UTF-8 page body verifies against the expected signing key, and its response passed the display-header checks."};
+  if (verdict === "AUTHENTIC" && page.byteSource === "exact-response") {
+    if (page.responsePolicy?.allowed !== true) return {
+      color: "#ffeb3b", badge: "i", title: "Signed body · Display unconfirmed",
+      label: "Display unconfirmed",
+      explanation: "The expected key signed the page content. We couldn’t confirm how the browser displayed it.",
+    };
+    return {
+      color: "#4caf50", badge: "✓", title: "Page verified · Expected signer",
+      label: "Page signature verified",
+      explanation: "The page Firefox received was signed by the expected key. It also passed the display checks.",
+    };
   }
-  if (["AUTHENTIC", "CRYPTO-VALID"].includes(page.result.verdict) && page.byteSource === "refetch") {
-    const title = page.result.verdict === "AUTHENTIC"
-      ? "Separate copy verified · This tab is unverified"
-      : "Separate copy · Signer and tab unconfirmed";
-    return {color: "#ffeb3b", badge: "•", title, label: "RE-FETCH VERIFIED", explanation: "A separate response verifies. The displayed page has not been authenticated."};
+  if (copy && (verdict === "AUTHENTIC" || verdict === "CRYPTO-VALID")) {
+    const matched = verdict === "AUTHENTIC";
+    return {
+      color: "#ffeb3b", badge: "•", label: "This tab isn’t verified",
+      title: matched ? "Separate copy verified · This tab is unverified" : "Separate copy · Signer and tab unconfirmed",
+      explanation: matched
+        ? "Chrome verified a separate copy signed by the expected key. The page in this tab may differ."
+        : "A separate copy has a valid signature. No expected key was selected. The page in this tab may differ.",
+    };
   }
-  if (page.result.verdict === "CRYPTO-VALID" && page.byteSource === "exact-response") {
-    return {color: "#ffeb3b", badge: "?", title: "Signature valid · Signer unconfirmed", label: "CRYPTO-VALID", explanation: "The delivered bytes verify, but no expected signing key was selected."};
-  }
+  if (verdict === "CRYPTO-VALID" && page.byteSource === "exact-response") return {
+    color: "#ffeb3b", badge: "?", title: "Signature valid · Signer unconfirmed",
+    label: "Signer unconfirmed", explanation: "The signature is valid. No expected key was selected.",
+  };
   const explanation = page.result.cryptoUnavailable ? WEBCRYPTO_UNAVAILABLE
-    : page.error ?? "No verified response is available for this page.";
-  return {color: "#9e9e9e", badge: "", title: "Page unverified · Open offline reader", label: "UNKNOWN", explanation};
+    : page.error ?? "We couldn’t verify this page. If you have the original signed file, you can check it offline.";
+  return {color: "#9e9e9e", badge: "", title: "Page unverified · Open offline reader", label: "Page unverified", explanation};
 }
 
 // Comparing documents ignores only fragments. Never reuse a result for another URL.

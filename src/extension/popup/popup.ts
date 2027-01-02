@@ -1,24 +1,55 @@
+import { EXPECTED_FINGERPRINT } from "../../verify-core/trust";
 import { documentURL, presentation } from "../results";
 import type { PageVerification } from "../results";
 
 const app = document.getElementById("app")!;
+const origin = document.getElementById("origin")!;
+const details = document.querySelector<HTMLDetailsElement>("#details")!;
+
+function field(id: string, value: string): void {
+  const element = document.getElementById(id)!;
+  element.textContent = value;
+  element.parentElement!.hidden = !value;
+}
+
+function grouped(value: string): string {
+  return value.match(/.{1,4}/g)?.join(" ") ?? "";
+}
+
+function clear(message: string): void {
+  origin.textContent = "";
+  details.hidden = true;
+  details.open = false;
+  for (const id of ["address", "source", "fingerprint", "expected", "display"]) field(id, "");
+  app.textContent = message;
+}
 
 function show(page: PageVerification): void {
   const view = presentation(page);
-  const heading = document.createElement("div");
+  const url = new URL(page.url);
+  origin.textContent = /^https?:$/.test(url.protocol) ? url.host : "";
+  const heading = document.createElement("h1");
   heading.className = "verdict";
-  heading.style.backgroundColor = view.color;
+  heading.dataset.mark = view.badge || "i";
   heading.textContent = view.label;
   const explanation = document.createElement("p");
+  explanation.id = "explanation";
   explanation.textContent = view.explanation;
-  const details = document.createElement("div");
-  details.textContent = page.pending ? page.url : `Checked: ${page.byteSource} of ${page.url}`;
-  app.replaceChildren(heading, explanation, details);
-  if (!page.pending && page.result.signerFingerprint && ["AUTHENTIC", "CRYPTO-VALID"].includes(page.result.verdict)) {
-    const signer = document.createElement("p");
-    signer.textContent = `Verified signing key: ${page.result.signerFingerprint}`;
-    app.append(signer);
-  }
+  app.replaceChildren(heading, explanation);
+  if (page.pending) return;
+
+  field("address", page.url);
+  field("source", {"exact-response": "Page received by the browser", refetch: "Separate download", unavailable: "No response available"}[page.byteSource]);
+  document.getElementById("source")!.dataset.source = page.byteSource;
+  const {verdict, signerFingerprint, signerMismatch} = page.result;
+  const verified = verdict === "AUTHENTIC" || verdict === "CRYPTO-VALID" || signerMismatch;
+  field("fingerprint", verified && signerFingerprint ? grouped(signerFingerprint) : "");
+  document.getElementById("key-label")!.textContent = verdict === "AUTHENTIC" ? "Signing key · Matches expected key" : "Signing key";
+  field("expected", signerMismatch ? grouped(EXPECTED_FINGERPRINT) : "");
+  field("display", page.byteSource === "exact-response" && verdict === "AUTHENTIC"
+    ? (page.responsePolicy?.allowed ? "Passed" : page.responsePolicy?.reason ?? "Response headers could not be checked.") : "");
+  details.hidden = false;
+  details.open = !!signerMismatch;
 }
 
 async function run(): Promise<void> {
@@ -26,12 +57,12 @@ async function run(): Promise<void> {
   const api = typeof browser === "undefined" ? chrome : browser;
   const activeTab = async () => (await api.tabs.query({active: true, currentWindow: true}))[0];
   const tab = await activeTab();
-  if (tab?.id === undefined || !tab.url) { app.textContent = "No page to verify."; return; }
+  if (tab?.id === undefined || !tab.url) { clear("No page to verify."); return; }
   const {id: tabId, url} = tab;
   let changed = false;
   function invalidate(): void {
     changed = true;
-    app.textContent = "The page changed. Reopen the popup to check it.";
+    clear("The page changed. Reopen the popup to check it.");
   }
   chrome.tabs.onUpdated.addListener((id, change) => {
     if (id === tabId && (change.status === "loading" ||
@@ -56,4 +87,4 @@ async function run(): Promise<void> {
   }
 }
 
-void run().catch(() => { app.textContent = "No verified response is available. Reload the page to capture it."; });
+void run().catch(() => { clear("Page unverified. Reload the page to check it again."); });

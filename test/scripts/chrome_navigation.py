@@ -2,7 +2,7 @@
 
 import time
 
-from live_driver import check_popup
+from live_driver import LONG_PAGE_PATH, check_popup
 
 
 def check_chrome(api, prefix, page_handle, probe_handle, origin, counts, mode,
@@ -49,7 +49,7 @@ def check_chrome(api, prefix, page_handle, probe_handle, origin, counts, mode,
                     if verdict == "AUTHENTIC":
                         assert page["result"]["signerFingerprint"] == fingerprint, page
                     observations.append({"path": path, **result})
-                    print(path, verdict, "refetch", badge, color, flush=True)
+                    print(path.split("?")[0], verdict, "refetch", badge, color, flush=True)
                     return
             time.sleep(0.05)
         raise AssertionError((path, verdict, counts[path], minimum_requests, result))
@@ -78,11 +78,13 @@ def check_chrome(api, prefix, page_handle, probe_handle, origin, counts, mode,
     for path in ("/signed", "/gzip", "/xml", *header_cases, *content_types):
         if path != "/header-refresh":
             visit(path)
+    visit(LONG_PAGE_PATH)
+    check_popup(api, prefix, origin + LONG_PAGE_PATH, "This tab isn’t verified", "refetch", fingerprint)
 
     # The displayed response is altered, while the re-fetch gets valid bytes.
     # Even with a matching fingerprint, Chrome must show a separate-copy badge.
     visit("/alternate")
-    check_popup(api, prefix, origin + "/alternate", "RE-FETCH VERIFIED", "refetch", fingerprint)
+    check_popup(api, prefix, origin + "/alternate", "This tab isn’t verified", "refetch", fingerprint)
     assert counts["/alternate"] == 2, counts
     # Hold only the re-fetch until the open popup has shown its pending state.
     focus(page_handle)
@@ -90,7 +92,7 @@ def check_chrome(api, prefix, page_handle, probe_handle, origin, counts, mode,
     focus(probe_handle)
     try:
         assert mode["waiting"].wait(5), "re-fetch did not start"
-        check_popup(api, prefix, origin + "/delayed", "RE-FETCH VERIFIED", "refetch", fingerprint, delayed=True)
+        check_popup(api, prefix, origin + "/delayed", "This tab isn’t verified", "refetch", fingerprint, delayed=True)
         assert counts["/delayed"] == 2 and counts["/release-delayed"] == 1, counts
     finally:
         mode["release"].set()
